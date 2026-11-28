@@ -16,6 +16,9 @@ spec:
     storageClass: miroir-local
   superuserSecret:
     name: cloudnative-pg-secret
+  # Single instance, so there is no standby to fail over to. The primary PDB
+  # (minAvailable: 1) would never allow eviction and blocks node drains.
+  enablePDB: false
   enableSuperuserAccess: true
   postgresql:
     shared_preload_libraries:
