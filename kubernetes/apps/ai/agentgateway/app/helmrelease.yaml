@@ -94,7 +94,7 @@ spec:
                 client: hermes
               allowedModels:
               - chatgpt/gpt-6-luna
-              - chatgpt/gpt-6.1-sol
+              - chatgpt/gpt-6.2-sol
               - claude/haiku-5.5
               - claude/opus-5.5
               - claude/sonnet-5.5
@@ -104,9 +104,9 @@ spec:
               metadata:
                 client: home-assistant
               allowedModels:
-              - chatgpt/gpt-6-astra
               - chatgpt/gpt-6-luna
-              - chatgpt/gpt-6.1-sol
+              - chatgpt/gpt-6.2-astra
+              - chatgpt/gpt-6.2-sol
               - claude/haiku-5.5
               - claude/opus-5.5
               - claude/sonnet-5.5
@@ -123,24 +123,24 @@ spec:
               allowedModels:
               - mistral/small-4
         models:
-        - name: chatgpt/gpt-6-astra
-          provider: openAI
-          params:
-            apiKey: ${CLIPROXYAPI_API_KEY}
-            baseUrl: http://cliproxyapi.ai.svc.cluster.local:8317/v1
-            model: gpt-6-astra
         - name: chatgpt/gpt-6-luna
           provider: openAI
           params:
             apiKey: ${CLIPROXYAPI_API_KEY}
             baseUrl: http://cliproxyapi.ai.svc.cluster.local:8317/v1
             model: gpt-6-luna
-        - name: chatgpt/gpt-6.1-sol
+        - name: chatgpt/gpt-6.2-astra
           provider: openAI
           params:
             apiKey: ${CLIPROXYAPI_API_KEY}
             baseUrl: http://cliproxyapi.ai.svc.cluster.local:8317/v1
-            model: gpt-6.1-sol
+            model: gpt-6.2-astra
+        - name: chatgpt/gpt-6.2-sol
+          provider: openAI
+          params:
+            apiKey: ${CLIPROXYAPI_API_KEY}
+            baseUrl: http://cliproxyapi.ai.svc.cluster.local:8317/v1
+            model: gpt-6.2-sol
         - name: claude/haiku-5.5
           provider: openAI
           params:
