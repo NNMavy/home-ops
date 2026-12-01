@@ -46,6 +46,7 @@ Search the **actual consumers** of anything removed or renamed, not just whether
 - Trace application Kustomizations and shared-component usage from `kubernetes/flux/cluster/`. Cilium, Envoy Gateway, external-secrets, Rook/Ceph, PostgreSQL and storage-provider updates merit close inspection for compatibility and data safety where affected.
 - For `app-template` or shared chart changes, look for multiple affected HelmReleases. Chart defaults can change even when values in this repo do not.
 - In `ansible/`, `docker/`, `.forgejo/` and `.renovate/`, search the corresponding consumers rather than assuming everything is a Kubernetes release.
+- For changed environment variables or secret-file inputs, trace the value from its producer (e.g. 1Password, Ansible, External Secrets) through rendering and mounting to the new parser. Check content type, schema, and permissions as well as variable names; a rename does not migrate stored values. Verify with a dummy secret where possible, and report any required secret migration, manual rollout, or unverified live state without reading or exposing actual credentials.
 
 A documented home-ops convention is **not** a finding. Apply the namespace and image-pinning policies in `AGENTS.md`; do not substitute generic linting heuristics for this repository's deployment conventions.
 
