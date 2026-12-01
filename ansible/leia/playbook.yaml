@@ -94,11 +94,12 @@
             group: ubuntu
             mode: "0600"
           no_log: true
+          register: doco_secrets
           loop:
             - name: 1pw_token
               content: "{{ doco_1pw_sa_token }}"
             - name: api_secret
-              content: "{{ doco_api_secret }}"
+              content: "{{ [{'key': doco_api_secret, 'role': 'full'}] | to_json }}"
             - name: webhook_secret
               content: "{{ doco_webhook_secret }}"
 
@@ -108,6 +109,8 @@
             files:
               - docker-compose.yaml
             pull: always
+            # File-backed secrets are bind-mounted; replace the container when they change.
+            recreate: "{{ 'always' if doco_secrets.changed else 'auto' }}"
             state: present
           when: not ansible_check_mode
 
