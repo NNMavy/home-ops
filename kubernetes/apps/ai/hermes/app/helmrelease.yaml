@@ -173,7 +173,6 @@ spec:
               HERMES_DASHBOARD_HOST: 0.0.0.0
               HERMES_DASHBOARD_OIDC_ISSUER: "https://authentik.codewalker.dev/application/o/hermes/"
               HERMES_DASHBOARD_PORT: "9119"
-              HERMES_DISABLE_LAZY_INSTALLS: "true"
               HERMES_HOME: /opt/data
               HERMES_WRITE_SAFE_ROOT: /opt/data
               HOME: /opt/data
@@ -187,12 +186,10 @@ spec:
               # The profile HOME changes in terminal sessions; use one shared
               # mise config and tool installation for every profile.
               MISE_CONFIG_FILE: /opt/data/shared/mise.toml
-              FIRECRAWL_API_URL: http://firecrawl-api.selfhosted.svc.cluster.local:3002
               FORGE_CREDENTIALS_DIR: /mnt/secrets/forges
               FORGE_HOSTS_FILE: /opt/data/shared/forge-hosts.json
               FORGE_IDENTITIES_FILE: /opt/data/shared/forge-identities.json
               FORGE_REPOS_ROOT: /opt/data/workspace/repos
-              SEARXNG_URL: http://searxng-app.selfhosted.svc.cluster.local:8080
             envFrom:
               - secretRef:
                   name: hermes

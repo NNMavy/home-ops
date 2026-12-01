@@ -10,6 +10,7 @@ configMapGenerator:
   - name: hermes-config
     files:
       - ./resources/config.yaml
+      - .env=./resources/managed.env
 generatorOptions:
   disableNameSuffixHash: true
   annotations:
