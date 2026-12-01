@@ -11,7 +11,8 @@ spec:
   enableDefaultDeny:
     ingress: true
   egress:
-    - # Forgejo runs outside the cluster, behind traefik on holocron
+    - # Forgejo and the zot registry (image push from CI, incl. the dind
+      # sidecar) run outside the cluster, behind traefik on holocron
       toCIDRSet:
         - cidrGroupRef: holocron
       toPorts:
@@ -20,6 +21,7 @@ spec:
               protocol: TCP
           serverNames:
             - git.codewalker.dev
+            - registry.codewalker.dev
     - # Forgejo runner cache & proxy
       toEndpoints:
         - matchLabels:
