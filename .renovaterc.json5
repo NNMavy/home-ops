@@ -11,6 +11,12 @@
   // Small tweaks
   packageRules: [
     {
+      description: "starforge webtop: tags are ubuntu-xfce-<upstream hex>-ls<build>, only the ls build orders (sha-* tags are ignored)",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["registry.codewalker.dev/starforge/webtop"],
+      versioning: "regex:^(?<compatibility>ubuntu-xfce)-[0-9a-f]+-ls(?<patch>\\d+)$",
+    },
+    {
       description: "1Password CLI is not resolvable on GitHub, bump manually",
       matchManagers: ["mise"],
       matchDepNames: ["1password-cli"],

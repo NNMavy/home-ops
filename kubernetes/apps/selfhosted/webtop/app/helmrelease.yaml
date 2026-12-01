@@ -31,9 +31,11 @@ spec:
         strategy: Recreate
         containers:
           app:
+            # Custom build of linuxserver webtop ubuntu-xfce (+ fish, 1Password,
+            # VSCodium, chezmoi): https://git.codewalker.dev/starforge/containers
             image:
-              repository: ghcr.io/linuxserver/webtop
-              tag: ubuntu-xfce@sha256:723d89eb297e3c4096e3f96416acad3ea060e875923988ab42dee1bd974af152
+              repository: registry.codewalker.dev/starforge/webtop
+              tag: ubuntu-xfce-ad1d15c8-ls13@sha256:1fe765055aa5ad6428e93fc681bb63f1b76e2bd091aab03ff2755c3551249f2f
             env:
               PGID: "2000"
               PUID: "2000"
