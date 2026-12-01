@@ -1,0 +1,471 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: firecrawl
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: firecrawl
+  interval: 30m
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+
+    controllers:
+      # Each role runs as its own process instead of the image's default
+      # `harness.js --start-docker`, which spawns all roles and wants a
+      # container runtime. nuq-prefetch-worker is left out: without RabbitMQ
+      # it claims jobs that nothing consumes.
+      api:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          labels:
+            egress.policy.home.arpa/block-all: "true"
+        containers:
+          app:
+            image: &image
+              repository: ghcr.io/firecrawl/firecrawl
+              tag: 2.11.886@sha256:4f1c7b47c0fdbe15278e2350648994a7c1cc63d3ac760c477fb8739b9dc05c72
+            args:
+              - node
+              - --max-old-space-size=384
+              - dist/src/main.js
+              - api
+            env: &env
+              HOST: 0.0.0.0
+              NUQ_POD_NAME:
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+              NUQ_WAIT_MODE: listen
+              PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright.selfhosted.svc.cluster.local:3000/scrape
+              PORT: &apiPort 3002
+              REDIS_RATE_LIMIT_URL: redis://firecrawl-valkey.selfhosted.svc.cluster.local:6379
+              REDIS_URL: redis://firecrawl-valkey.selfhosted.svc.cluster.local:6379
+              SEARXNG_ENDPOINT: http://searxng-app.selfhosted.svc.cluster.local:8080
+            envFrom: &envFrom
+              - secretRef:
+                  name: firecrawl-postgres
+              - secretRef:
+                  name: firecrawl-bull-auth-key
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health/liveness
+                    port: *apiPort
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health/readiness
+                    port: *apiPort
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            resources:
+              requests:
+                cpu: 10m
+                memory: 256Mi
+              limits:
+                memory: 512Mi
+            securityContext: &securityContext
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+
+      nuq-reconciler-worker:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          labels:
+            egress.policy.home.arpa/block-all: "true"
+        # Upstream runs exactly one reconciler.
+        replicas: 1
+        containers:
+          app:
+            image: *image
+            args:
+              - node
+              - --max-old-space-size=192
+              - dist/src/main.js
+              - nuq-reconciler-worker
+            # NUQ_RECONCILER_WORKER_PORT defaults to 3012.
+            env: *env
+            envFrom: *envFrom
+            probes:
+              liveness: &reconcilerProbes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: 3012
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *reconcilerProbes
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 256Mi
+            securityContext: *securityContext
+
+      nuq-worker:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          labels:
+            egress.policy.home.arpa/block-all: "true"
+        # Each process handles one scrape at a time; the harness runs five.
+        replicas: 2
+        containers:
+          app:
+            image: *image
+            args:
+              - node
+              - --max-old-space-size=384
+              - dist/src/main.js
+              - nuq-worker
+            # NUQ_WORKER_PORT defaults to 3000.
+            env: *env
+            envFrom: *envFrom
+            probes:
+              liveness: &nuqWorkerProbes
+                enabled: true
+                custom: true
+                spec:
+                  # Runs `SELECT 1` against the queue DB.
+                  httpGet:
+                    path: /health
+                    port: 3000
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *nuqWorkerProbes
+            resources:
+              requests:
+                cpu: 10m
+                memory: 256Mi
+              limits:
+                memory: 512Mi
+            securityContext: *securityContext
+
+      playwright:
+        pod:
+          labels:
+            egress.policy.home.arpa/block-all: "true"
+        containers:
+          app:
+            image:
+              repository: ghcr.io/firecrawl/playwright-service
+              tag: latest@sha256:227ce3d8059173925a5a0697c63a1e947662cca934a609151651f578774edd5d
+            # `pnpm start` makes corepack download pnpm into $HOME at every start.
+            args:
+              - node
+              - dist/api.js
+            env:
+              HOME: /tmp
+              # The compose file sizes 4G for the default 10 pages.
+              MAX_CONCURRENT_PAGES: 2
+              PORT: &playwrightPort 3000
+            probes:
+              liveness: &playwrightProbes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /health
+                    port: *playwrightPort
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *playwrightProbes
+            resources:
+              requests:
+                cpu: 10m
+                memory: 512Mi
+              limits:
+                # Chromium is launched with --disable-dev-shm-usage, so no /dev/shm volume.
+                memory: 2Gi
+            securityContext: *securityContext
+
+      postgres:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          labels:
+            egress.policy.home.arpa/block-all: "true"
+          securityContext:
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
+            runAsGroup: 999
+            runAsNonRoot: true
+            runAsUser: 999
+            seccompProfile:
+              type: RuntimeDefault
+        # The queue lives in an emptyDir; two pods would be two queues.
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/firecrawl/nuq-postgres
+              tag: latest@sha256:d719b36160eac2fcbe16dc7e7360ddb9c82c40ea5da183d07bf4a755c6a0b2ae
+            # nuq.sql sizes WAL for production through ALTER SYSTEM (min_wal_size=4GB),
+            # which would outgrow the emptyDir. Command-line settings take precedence.
+            args:
+              - postgres
+              - -c
+              - shared_buffers=32MB
+              - -c
+              - wal_buffers=1MB
+              - -c
+              - max_wal_size=256MB
+              - -c
+              - min_wal_size=64MB
+              # Run pg_cron jobs without a passwordless libpq connection.
+              - -c
+              - cron.use_background_workers=on
+            env:
+              PGDATA: /var/lib/postgresql/data/pgdata
+              POSTGRES_PASSWORD:
+                valueFrom:
+                  secretKeyRef:
+                    name: firecrawl-postgres
+                    key: POSTGRES_PASSWORD
+            probes:
+              liveness: &postgresProbes
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - pg_isready
+                      - -q
+                      - -h
+                      - 127.0.0.1
+                      - -U
+                      - postgres
+                  periodSeconds: 15
+                  timeoutSeconds: 5
+                  failureThreshold: 4
+              readiness: *postgresProbes
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 256Mi
+            securityContext: *securityContext
+
+      queue-worker:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          labels:
+            egress.policy.home.arpa/block-all: "true"
+        containers:
+          app:
+            image: *image
+            args:
+              - node
+              - --max-old-space-size=256
+              - dist/src/main.js
+              - queue-worker
+            # WORKER_PORT defaults to 3005.
+            env: *env
+            envFrom: *envFrom
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /liveness
+                    port: 3005
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+            resources:
+              requests:
+                cpu: 10m
+                memory: 192Mi
+              limits:
+                memory: 384Mi
+            securityContext: *securityContext
+
+    networkpolicies:
+      # The API has no authentication (USE_DB_AUTHENTICATION is not read in
+      # v2.x), so this ingress rule is the whole access control.
+      api:
+        type: cilium
+        controller: api
+        egress:
+          - &toPostgres
+            toControllers: [postgres]
+            toPorts:
+              - ports:
+                  - port: "5432"
+                    protocol: TCP
+          - &toValkey
+            toEndpoints:
+              - matchLabels:
+                  app.kubernetes.io/controller: valkey
+                  app.kubernetes.io/instance: firecrawl-valkey
+                  app.kubernetes.io/name: firecrawl-valkey
+            toPorts:
+              - ports:
+                  - port: "6379"
+                    protocol: TCP
+          - &toPlaywright
+            toControllers: [playwright]
+            toPorts:
+              - ports:
+                  - port: "3000"
+                    protocol: TCP
+          - &toSearxng
+            # /v2/search
+            toEndpoints:
+              - matchLabels:
+                  app.kubernetes.io/name: searxng
+            toPorts:
+              - ports:
+                  - port: "8080"
+                    protocol: TCP
+          - &toInternet
+            # Fetches arbitrary URLs: public internet only, never the LAN.
+            toCIDRSet:
+              - cidr: 0.0.0.0/0
+                except:
+                  - 10.0.0.0/8
+                  - 100.64.0.0/10
+                  - 169.254.0.0/16
+                  - 172.16.0.0/12
+                  - 192.168.0.0/16
+            toPorts:
+              - ports:
+                  - port: "80"
+                    protocol: TCP
+                  - port: "443"
+                    protocol: TCP
+        ingress:
+          - fromEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: ai
+                  app.kubernetes.io/name: hermes
+            toPorts:
+              - ports:
+                  - port: "3002"
+                    protocol: TCP
+      nuq-reconciler-worker:
+        type: cilium
+        controller: nuq-reconciler-worker
+        egress:
+          - *toPostgres
+          - *toValkey
+        ingress:
+          - {}
+      nuq-worker:
+        type: cilium
+        controller: nuq-worker
+        egress:
+          - *toPostgres
+          - *toValkey
+          - *toPlaywright
+          - *toSearxng
+          - *toInternet
+        ingress:
+          - {}
+      playwright:
+        type: cilium
+        controller: playwright
+        egress:
+          - *toInternet
+        ingress:
+          - fromControllers: [api, nuq-worker]
+            toPorts:
+              - ports:
+                  - port: "3000"
+                    protocol: TCP
+      postgres:
+        type: cilium
+        controller: postgres
+        ingress:
+          - fromControllers: [api, nuq-reconciler-worker, nuq-worker, queue-worker]
+            toPorts:
+              - ports:
+                  - port: "5432"
+                    protocol: TCP
+      queue-worker:
+        type: cilium
+        controller: queue-worker
+        egress:
+          - *toPostgres
+          - *toValkey
+        ingress:
+          - {}
+
+    persistence:
+      postgres:
+        type: emptyDir
+        sizeLimit: 1Gi
+        advancedMounts:
+          postgres:
+            app:
+              - path: /var/lib/postgresql/data
+      postgres-run:
+        type: emptyDir
+        advancedMounts:
+          postgres:
+            app:
+              - path: /var/run/postgresql
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+
+    service:
+      api:
+        controller: api
+        ports:
+          http:
+            port: *apiPort
+      playwright:
+        controller: playwright
+        ports:
+          http:
+            port: *playwrightPort
+      postgres:
+        controller: postgres
+        ports:
+          postgres:
+            port: 5432

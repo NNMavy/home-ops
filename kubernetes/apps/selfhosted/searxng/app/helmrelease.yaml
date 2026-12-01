@@ -41,6 +41,18 @@ spec:
               - ports:
                   - port: "8080"
                     protocol: TCP
+          - # Firecrawl /v2/search
+            fromEndpoints:
+              - matchLabels:
+                  app.kubernetes.io/name: firecrawl
+                  app.kubernetes.io/controller: api
+              - matchLabels:
+                  app.kubernetes.io/name: firecrawl
+                  app.kubernetes.io/controller: nuq-worker
+            toPorts:
+              - ports:
+                  - port: "8080"
+                    protocol: TCP
 
     controllers:
       searxng:
