@@ -44,6 +44,17 @@
   },
   "http": {
     "accessControl": {
+      "adminPolicy": {
+        "groups": [
+          "zot-admins"
+        ],
+        "actions": [
+          "read",
+          "create",
+          "update",
+          "delete"
+        ]
+      },
       "repositories": {
         "**": {
           "defaultPolicy": [
