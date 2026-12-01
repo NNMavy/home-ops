@@ -44,18 +44,19 @@ spec:
               capacity: 2
               labels:
                 - ubuntu-latest:k8s:///config/podspec-default.yaml
-                - ubuntu-24.04:k8s:///config/podspec-default.yaml
+                - ubuntu-26.04:k8s:///config/podspec-default.yaml
                 - default:k8s:///config/podspec-default.yaml
                 - docker:k8s:///config/podspec-dind.yaml
                 - home-ops:k8s:///config/podspec-home-ops.yaml
               timeout: 3h
               shutdown_timeout: 3m
           podspec-default.yaml: |-
+            automountServiceAccountToken: false
             containers:
               - env:
                   - name: DEBIAN_FRONTEND
                     value: noninteractive
-                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-24.04@sha256:8b7a25c7b3235c27e97df1cbb8411c1d12d2676e739265b5fbb66bb55f72dbf6
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:bdedd8d0ee7840fa222601f6bdd4556df537039d35e65456bc5c38b10696c12a
                 imagePullPolicy: IfNotPresent
                 name: main
                 resources:
@@ -66,6 +67,7 @@ spec:
                     memory: 256Mi
             restartPolicy: Never
           podspec-dind.yaml: |-
+            automountServiceAccountToken: false
             initContainers:
               - name: dind
                 image: docker:29-dind
@@ -107,7 +109,7 @@ spec:
                     value: "1"
                   - name: DOCKER_CERT_PATH
                     value: /certs/client
-                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-24.04@sha256:8b7a25c7b3235c27e97df1cbb8411c1d12d2676e739265b5fbb66bb55f72dbf6
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:bdedd8d0ee7840fa222601f6bdd4556df537039d35e65456bc5c38b10696c12a
                 imagePullPolicy: IfNotPresent
                 name: main
                 resources:
@@ -135,7 +137,7 @@ spec:
                     valueFrom:
                       fieldRef:
                         fieldPath: status.hostIP
-                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-24.04@sha256:8b7a25c7b3235c27e97df1cbb8411c1d12d2676e739265b5fbb66bb55f72dbf6
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:bdedd8d0ee7840fa222601f6bdd4556df537039d35e65456bc5c38b10696c12a
                 imagePullPolicy: IfNotPresent
                 name: main
                 resources:
@@ -230,16 +232,10 @@ spec:
       data:
         type: persistentVolumeClaim
         accessMode: ReadWriteOnce
-        size: 20Gi
+        size: 50Gi
         storageClass: miroir-slow-local
-        advancedMounts:
-          forgejo-runner:
-            runner:
-              - path: /data
-            # the plugin reads the runner's action cache for its CopyLocal fast path
-            k8s-plugin:
-              - path: /data
-                readOnly: true
+        globalMounts:
+          - path: /data
       plugin:
         type: emptyDir
         globalMounts:
