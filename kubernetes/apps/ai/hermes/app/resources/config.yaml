@@ -17,14 +17,16 @@ gateway:
   multiplex_profiles: true
 
 security:
+  # Optional extras (e.g. firecrawl-py for web_extract) install on first use into
+  # the PVC; the sealed image does not ship them. Pinned so no profile can drift.
+  allow_lazy_installs: true
   redact_secrets: true
 
+# FIRECRAWL_API_URL / SEARXNG_URL come from the managed .env (managed.env), which
+# reaches every profile's secret scope; env_passthrough refuses provider vars.
 terminal:
   backend: local
   cwd: /opt/data/workspace
-  env_passthrough:
-    - FIRECRAWL_API_URL
-    - SEARXNG_URL
 
 telemetry:
   shared_metrics:
