@@ -31,7 +31,7 @@ spec:
               k8s:
                 address: unix:///plugin/forgejo-runner-k8s.sock
                 options:
-                  namespace: forgejo-runner
+                  namespace: dev
                   poll_timeout: 10m
                   labels: "app.kubernetes.io/name=forgejo-runner-instance,app.kubernetes.io/instance=env-${ENV_ID},egress.policy.home.arpa/block-all=true"
                   resources: |
@@ -177,7 +177,7 @@ spec:
           # must cover runner.shutdown_timeout plus the plugin's 60s cleanup budget
           terminationGracePeriodSeconds: 300
         replicas: 1
-        strategy: RollingUpdate
+        strategy: Recreate
         initContainers:
           # native sidecar: started before, and terminated after, the runner
           # container, so the plugin socket outlives job draining on shutdown
