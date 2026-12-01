@@ -44,6 +44,17 @@
   },
   "http": {
     "accessControl": {
+      "adminPolicy": {
+        "groups": [
+          "zot-admins"
+        ],
+        "actions": [
+          "read",
+          "create",
+          "update",
+          "delete"
+        ]
+      },
       "repositories": {
         "**": {
           "defaultPolicy": [
@@ -58,16 +69,6 @@
             {
               "users": [
                 "registry-push"
-              ],
-              "actions": [
-                "read",
-                "create",
-                "update"
-              ]
-            },
-            {
-              "groups": [
-                "zot-admins"
               ],
               "actions": [
                 "read",
