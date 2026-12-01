@@ -124,7 +124,15 @@ spec:
                     readOnly: true
             volumes:
               - name: docker-storage
-                emptyDir: {}
+                ephemeral:
+                  volumeClaimTemplate:
+                    spec:
+                      accessModes:
+                        - ReadWriteOnce
+                      resources:
+                        requests:
+                          storage: 25Gi
+                      storageClassName: miroir-slow-local
               - name: docker-certs
                 emptyDir: {}
             restartPolicy: Never
