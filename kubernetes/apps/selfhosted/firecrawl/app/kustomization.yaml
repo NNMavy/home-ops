@@ -1,0 +1,30 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./externalsecret.yaml
+  - ./helmrelease.yaml
+  - ./ocirepository.yaml
+patches:
+  # Override the shared component's open client rule for this release only.
+  - target:
+      group: helm.toolkit.fluxcd.io
+      kind: HelmRelease
+      # The component name still contains the Flux substitution at build time.
+      name: .*?-valkey
+    patch: |-
+      - op: replace
+        path: /spec/values/networkpolicies/valkey/ingress/0/fromEndpoints
+        value:
+          - matchLabels:
+              app.kubernetes.io/instance: firecrawl
+              app.kubernetes.io/name: firecrawl
+            matchExpressions:
+              - key: app.kubernetes.io/controller
+                operator: In
+                values:
+                  - api
+                  - nuq-reconciler-worker
+                  - nuq-worker
+                  - queue-worker

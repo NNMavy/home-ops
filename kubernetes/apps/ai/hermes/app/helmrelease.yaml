@@ -35,6 +35,16 @@ spec:
               - ports:
                   - port: "8080"
                     protocol: TCP
+          - # In-cluster web extract (Firecrawl API)
+            toEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: selfhosted
+                  app.kubernetes.io/name: firecrawl
+                  app.kubernetes.io/controller: api
+            toPorts:
+              - ports:
+                  - port: "3002"
+                    protocol: TCP
           - # In-cluster ntfy notifications
             toEndpoints:
               - matchLabels:
@@ -177,6 +187,7 @@ spec:
               # The profile HOME changes in terminal sessions; use one shared
               # mise config and tool installation for every profile.
               MISE_CONFIG_FILE: /opt/data/shared/mise.toml
+              FIRECRAWL_API_URL: http://firecrawl-api.selfhosted.svc.cluster.local:3002
               FORGE_CREDENTIALS_DIR: /mnt/secrets/forges
               FORGE_HOSTS_FILE: /opt/data/shared/forge-hosts.json
               FORGE_IDENTITIES_FILE: /opt/data/shared/forge-identities.json

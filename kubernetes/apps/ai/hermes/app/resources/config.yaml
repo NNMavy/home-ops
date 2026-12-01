@@ -23,6 +23,7 @@ terminal:
   backend: local
   cwd: /opt/data/workspace
   env_passthrough:
+    - FIRECRAWL_API_URL
     - SEARXNG_URL
 
 telemetry:
