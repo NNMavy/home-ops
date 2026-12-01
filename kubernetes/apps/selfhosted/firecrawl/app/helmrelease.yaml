@@ -62,6 +62,7 @@ spec:
               NUQ_WAIT_MODE: listen
               PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright.selfhosted.svc.cluster.local:3000/scrape
               PORT: &apiPort 3002
+              PROXY_SERVER: &proxyServer http://vpn-proxy.network.svc.cluster.local:8080
               REDIS_RATE_LIMIT_URL: redis://firecrawl-valkey.selfhosted.svc.cluster.local:6379
               REDIS_URL: redis://firecrawl-valkey.selfhosted.svc.cluster.local:6379
               SEARXNG_ENDPOINT: http://searxng-app.selfhosted.svc.cluster.local:8080
@@ -201,6 +202,7 @@ spec:
               # The compose file sizes 4G for the default 10 pages.
               MAX_CONCURRENT_PAGES: 2
               PORT: &playwrightPort 3000
+              PROXY_SERVER: *proxyServer
             probes:
               liveness: &playwrightProbes
                 enabled: true
@@ -364,21 +366,16 @@ spec:
               - ports:
                   - port: "8080"
                     protocol: TCP
-          - &toInternet
-            # Fetches arbitrary URLs: public internet only, never the LAN.
-            toCIDRSet:
-              - cidr: 0.0.0.0/0
-                except:
-                  - 10.0.0.0/8
-                  - 100.64.0.0/10
-                  - 169.254.0.0/16
-                  - 172.16.0.0/12
-                  - 192.168.0.0/16
+          - &toVpnProxy
+            toEndpoints:
+              - matchLabels:
+                  app.kubernetes.io/controller: vpn-proxy
+                  app.kubernetes.io/instance: vpn-proxy
+                  app.kubernetes.io/name: vpn-proxy
+                  k8s:io.kubernetes.pod.namespace: network
             toPorts:
               - ports:
-                  - port: "80"
-                    protocol: TCP
-                  - port: "443"
+                  - port: "8080"
                     protocol: TCP
         ingress:
           - fromEndpoints:
@@ -405,14 +402,14 @@ spec:
           - *toValkey
           - *toPlaywright
           - *toSearxng
-          - *toInternet
+          - *toVpnProxy
         ingress:
           - {}
       playwright:
         type: cilium
         controller: playwright
         egress:
-          - *toInternet
+          - *toVpnProxy
         ingress:
           - fromControllers: [api, nuq-worker]
             toPorts:
