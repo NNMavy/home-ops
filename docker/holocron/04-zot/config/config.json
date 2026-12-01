@@ -67,6 +67,16 @@
             },
             {
               "groups": [
+                "zot-admins"
+              ],
+              "actions": [
+                "read",
+                "create",
+                "update"
+              ]
+            },
+            {
+              "groups": [
                 "zot-users"
               ],
               "actions": [
