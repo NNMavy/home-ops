@@ -22,6 +22,12 @@
       matchDepNames: ["1password-cli"],
       enabled: false,
     },
+    {
+      description: "Firecrawl: hold at 2.11.864 until Hermes ships a firecrawl-py without default storeInCache/maxAge (firecrawl/firecrawl#6133, #6134; NousResearch/hermes-agent#162509)",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/firecrawl/firecrawl"],
+      allowedVersions: "<=2.11.864",
+    },
     // Scheduling rules
     {
       description: "High-cadence mise tools monthly",
