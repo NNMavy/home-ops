@@ -29,9 +29,9 @@ spec:
               level: info
             plugins:
               k8s:
-                address: "unix:///plugin/forgejo-runner-k8s.sock"
+                address: unix:///plugin/forgejo-runner-k8s.sock
                 options:
-                  namespace: dev
+                  namespace: forgejo-runner
                   poll_timeout: 10m
                   labels: "app.kubernetes.io/name=forgejo-runner-instance,app.kubernetes.io/instance=env-${ENV_ID},egress.policy.home.arpa/block-all=true"
                   resources: |
@@ -41,13 +41,12 @@ spec:
                     limits:
                       memory: 1Gi
             runner:
-              capacity: 2
+              capacity: 4
               labels:
                 - ubuntu-latest:k8s:///config/podspec-default.yaml
                 - ubuntu-26.04:k8s:///config/podspec-default.yaml
                 - default:k8s:///config/podspec-default.yaml
                 - docker:k8s:///config/podspec-dind.yaml
-                - home-ops:k8s:///config/podspec-home-ops.yaml
               timeout: 3h
               shutdown_timeout: 3m
           podspec-default.yaml: |-
@@ -88,8 +87,6 @@ spec:
                     mountPath: /var/lib/docker
                   - name: docker-certs
                     mountPath: /certs
-                  - name: shared
-                    mountPath: /shared
                 startupProbe:
                   exec:
                     command:
@@ -124,7 +121,15 @@ spec:
                     readOnly: true
             volumes:
               - name: docker-storage
-                emptyDir: {}
+                ephemeral:
+                  volumeClaimTemplate:
+                    spec:
+                      accessModes:
+                        - ReadWriteOnce
+                      resources:
+                        requests:
+                          storage: 25Gi
+                      storageClassName: miroir-slow
               - name: docker-certs
                 emptyDir: {}
             restartPolicy: Never
@@ -158,6 +163,7 @@ spec:
             restartPolicy: Never
     controllers:
       forgejo-runner:
+        type: deployment
         annotations:
           reloader.stakater.com/auto: "true"
         pod:
@@ -168,37 +174,38 @@ spec:
             runAsGroup: 1000
             runAsNonRoot: true
             runAsUser: 1000
-          # must cover runner.shutdown_timeout plus the plugin's ~60s cleanup budget
+          # must cover runner.shutdown_timeout plus the plugin's 60s cleanup budget
           terminationGracePeriodSeconds: 300
-        # app-template default strategy is Recreate, which the RWO data volume needs
+        replicas: 1
+        strategy: RollingUpdate
         initContainers:
           # native sidecar: started before, and terminated after, the runner
           # container, so the plugin socket outlives job draining on shutdown
           k8s-plugin:
             image:
               repository: registry.erwanleboucher.dev/eleboucher/runner-k8s-plugin
-              tag: 13.3.1@sha256:efb3dedcdd60ce99243dd3d560bf1fad2a06bb1f27a689feb9a220b84e3497e2
+              tag: 13.3.1
             args:
               - --listen
               - unix:///plugin/forgejo-runner-k8s.sock
+            restartPolicy: Always
             resources:
               requests:
                 cpu: 5m
                 memory: 32Mi
               limits:
                 memory: 128Mi
-            restartPolicy: Always
             securityContext:
               allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
               capabilities:
                 drop:
                   - ALL
-              readOnlyRootFilesystem: true
         containers:
           runner:
             image:
               repository: data.forgejo.org/forgejo/runner
-              tag: 13.2.2@sha256:a8543a45fe62bebef0534d5c223cf485d3294e6dd2e42a82dbcbfd40c54a6a22
+              tag: 13.2.2
             command:
               - sh
               - -ec
@@ -226,20 +233,21 @@ spec:
         identifier: config
         globalMounts:
           - path: /config
-            readOnly: true
-      # actions/cache store (/data/cache) and host workdirs (/data/act);
-      # persisted so the cache survives runner restarts and Reloader rollouts
       data:
-        type: persistentVolumeClaim
         accessMode: ReadWriteOnce
         size: 50Gi
-        storageClass: miroir-slow-local
+        storageClass: miroir-slow
         globalMounts:
           - path: /data
       plugin:
         type: emptyDir
         globalMounts:
           - path: /plugin
+      tmpfs:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+            subPath: tmp
       runner-secret:
         type: secret
         name: forgejo-runner-secret
@@ -248,10 +256,6 @@ spec:
             runner:
               - path: /etc/forgejo-runner-secret
                 readOnly: true
-      tmp:
-        type: emptyDir
-        globalMounts:
-          - path: /tmp
     rbac:
       bindings:
         forgejo-runner:
@@ -264,24 +268,26 @@ spec:
         forgejo-runner:
           type: Role
           rules:
+            # Jobs - the plugin creates jobs to run pipeline steps
             - apiGroups:
-                - batch
+                - "batch"
               resources:
                 - jobs
               verbs:
                 - create
-                - delete
                 - get
                 - list
                 - watch
+                - delete
+            # Pods - only needed when the plugin needs to interact with them (logs, exec)
             - apiGroups:
                 - ""
               resources:
                 - pods
               verbs:
-                - get
                 - list
                 - watch
+                - get
             - apiGroups:
                 - ""
               resources:
@@ -294,8 +300,8 @@ spec:
               resources:
                 - pods/log
               verbs:
-                - get
                 - list
                 - watch
+                - get
     serviceAccount:
       forgejo-runner: {}
