@@ -41,12 +41,13 @@ spec:
                     limits:
                       memory: 1Gi
             runner:
-              capacity: 4
+              capacity: 2
               labels:
                 - ubuntu-latest:k8s:///config/podspec-default.yaml
                 - ubuntu-26.04:k8s:///config/podspec-default.yaml
                 - default:k8s:///config/podspec-default.yaml
                 - docker:k8s:///config/podspec-dind.yaml
+                - home-ops:k8s:///config/podspec-home-ops.yaml
               timeout: 3h
               shutdown_timeout: 3m
           podspec-default.yaml: |-
@@ -87,6 +88,8 @@ spec:
                     mountPath: /var/lib/docker
                   - name: docker-certs
                     mountPath: /certs
+                  - name: shared
+                    mountPath: /shared
                 startupProbe:
                   exec:
                     command:
@@ -121,15 +124,7 @@ spec:
                     readOnly: true
             volumes:
               - name: docker-storage
-                ephemeral:
-                  volumeClaimTemplate:
-                    spec:
-                      accessModes:
-                        - ReadWriteOnce
-                      resources:
-                        requests:
-                          storage: 25Gi
-                      storageClassName: miroir-slow
+                emptyDir: {}
               - name: docker-certs
                 emptyDir: {}
             restartPolicy: Never
@@ -184,7 +179,7 @@ spec:
           k8s-plugin:
             image:
               repository: registry.erwanleboucher.dev/eleboucher/runner-k8s-plugin
-              tag: 13.3.1
+              tag: 13.3.1@sha256:efb3dedcdd60ce99243dd3d560bf1fad2a06bb1f27a689feb9a220b84e3497e2
             args:
               - --listen
               - unix:///plugin/forgejo-runner-k8s.sock
@@ -205,7 +200,7 @@ spec:
           runner:
             image:
               repository: data.forgejo.org/forgejo/runner
-              tag: 13.2.2
+              tag: 13.2.2@sha256:a8543a45fe62bebef0534d5c223cf485d3294e6dd2e42a82dbcbfd40c54a6a22
             command:
               - sh
               - -ec
