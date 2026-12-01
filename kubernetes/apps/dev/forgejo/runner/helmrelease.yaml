@@ -10,158 +10,296 @@ spec:
     name: forgejo-runner
   interval: 30m
   values:
-    forgejo:
-      url: https://git.codewalker.dev
-      existingSecret: forgejo-runner-secret
-    image:
-      repository: data.forgejo.org/forgejo/runner
-      tag: 13.2.2
-    plugin:
-      image:
-        repository: registry.erwanleboucher.dev/eleboucher/runner-k8s-plugin
-    podLabels:
-      app.kubernetes.io/component: forgejo-runner
-    runnerConfig: |
-      cache:
-        enabled: true
-        dir: /data/cache
-        port: 8088
-        proxy_port: 8089
-      container:
-        docker_host: "-"
-        workdir_parent: shared/workdir
-      host:
-        workdir_parent: /data/act
-      kubernetes:
-        namespace: forgejo
-        poll_timeout: 10m
-      log:
-        level: info
-      plugins:
-        k8s:
-          address: "unix:///plugin/forgejo-runner-k8s.sock"
-          options:
-            namespace: dev
-            poll_timeout: 10m
-            labels: "app.kubernetes.io/name=forgejo-runner-instance,app.kubernetes.io/instance=env-${ENV_ID},egress.policy.home.arpa/block-all=true"
-            resources: |
+    configMaps:
+      config:
+        suffix: config
+        data:
+          runner.yaml: |-
+            cache:
+              enabled: true
+              dir: /data/cache
+              port: 8088
+              proxy_port: 8089
+            container:
+              docker_host: "-"
+              workdir_parent: shared/workdir
+            host:
+              workdir_parent: /data/act
+            log:
+              level: info
+            plugins:
+              k8s:
+                address: "unix:///plugin/forgejo-runner-k8s.sock"
+                options:
+                  namespace: dev
+                  poll_timeout: 10m
+                  labels: "app.kubernetes.io/name=forgejo-runner-instance,app.kubernetes.io/instance=env-${ENV_ID},egress.policy.home.arpa/block-all=true"
+                  resources: |
+                    requests:
+                      cpu: 100m
+                      memory: 256Mi
+                    limits:
+                      memory: 1Gi
+            runner:
+              capacity: 2
+              labels:
+                - ubuntu-latest:k8s:///config/podspec-default.yaml
+                - ubuntu-24.04:k8s:///config/podspec-default.yaml
+                - default:k8s:///config/podspec-default.yaml
+                - docker:k8s:///config/podspec-dind.yaml
+                - home-ops:k8s:///config/podspec-home-ops.yaml
+              timeout: 3h
+              shutdown_timeout: 3m
+          podspec-default.yaml: |-
+            containers:
+              - env:
+                  - name: DEBIAN_FRONTEND
+                    value: noninteractive
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-24.04@sha256:8b7a25c7b3235c27e97df1cbb8411c1d12d2676e739265b5fbb66bb55f72dbf6
+                imagePullPolicy: IfNotPresent
+                name: main
+                resources:
+                  limits:
+                    memory: 2Gi
+                  requests:
+                    cpu: 100m
+                    memory: 256Mi
+            restartPolicy: Never
+          podspec-dind.yaml: |-
+            initContainers:
+              - name: dind
+                image: docker:29-dind
+                securityContext:
+                  privileged: true
+                restartPolicy: Always
+                env:
+                  - name: DOCKER_TLS_CERTDIR
+                    value: /certs
+                resources:
+                  requests:
+                    cpu: 100m
+                    memory: 256Mi
+                  limits:
+                    memory: 4Gi
+                volumeMounts:
+                  - name: docker-storage
+                    mountPath: /var/lib/docker
+                  - name: docker-certs
+                    mountPath: /certs
+                  - name: shared
+                    mountPath: /shared
+                startupProbe:
+                  exec:
+                    command:
+                      - sh
+                      - -c
+                      - docker --tlsverify --tlscacert=/certs/client/ca.pem --tlscert=/certs/client/cert.pem --tlskey=/certs/client/key.pem -H tcp://localhost:2376 info
+                  initialDelaySeconds: 5
+                  periodSeconds: 1
+                  failureThreshold: 30
+            containers:
+              - env:
+                  - name: DEBIAN_FRONTEND
+                    value: noninteractive
+                  - name: DOCKER_HOST
+                    value: tcp://localhost:2376
+                  - name: DOCKER_TLS_VERIFY
+                    value: "1"
+                  - name: DOCKER_CERT_PATH
+                    value: /certs/client
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-24.04@sha256:8b7a25c7b3235c27e97df1cbb8411c1d12d2676e739265b5fbb66bb55f72dbf6
+                imagePullPolicy: IfNotPresent
+                name: main
+                resources:
+                  limits:
+                    memory: 2Gi
+                  requests:
+                    cpu: 100m
+                    memory: 256Mi
+                volumeMounts:
+                  - name: docker-certs
+                    mountPath: /certs
+                    readOnly: true
+            volumes:
+              - name: docker-storage
+                emptyDir: {}
+              - name: docker-certs
+                emptyDir: {}
+            restartPolicy: Never
+          podspec-home-ops.yaml: |-
+            containers:
+              - env:
+                  - name: DEBIAN_FRONTEND
+                    value: noninteractive
+                  - name: NODE
+                    valueFrom:
+                      fieldRef:
+                        fieldPath: status.hostIP
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-24.04@sha256:8b7a25c7b3235c27e97df1cbb8411c1d12d2676e739265b5fbb66bb55f72dbf6
+                imagePullPolicy: IfNotPresent
+                name: main
+                resources:
+                  limits:
+                    memory: 2Gi
+                  requests:
+                    cpu: 100m
+                    memory: 256Mi
+                volumeMounts:
+                  - mountPath: /var/run/secrets/talos.dev
+                    name: talos
+                    readOnly: true
+            serviceAccountName: home-ops-runner
+            volumes:
+              - name: talos
+                secret:
+                  secretName: home-ops-runner
+            restartPolicy: Never
+    controllers:
+      forgejo-runner:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        pod:
+          automountServiceAccountToken: true
+          securityContext:
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+            runAsGroup: 1000
+            runAsNonRoot: true
+            runAsUser: 1000
+          # must cover runner.shutdown_timeout plus the plugin's ~60s cleanup budget
+          terminationGracePeriodSeconds: 300
+        # app-template default strategy is Recreate, which the RWO data volume needs
+        initContainers:
+          # native sidecar: started before, and terminated after, the runner
+          # container, so the plugin socket outlives job draining on shutdown
+          k8s-plugin:
+            image:
+              repository: registry.erwanleboucher.dev/eleboucher/runner-k8s-plugin
+              tag: 13.3.1@sha256:efb3dedcdd60ce99243dd3d560bf1fad2a06bb1f27a689feb9a220b84e3497e2
+            args:
+              - --listen
+              - unix:///plugin/forgejo-runner-k8s.sock
+            resources:
               requests:
-                cpu: 100m
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+            restartPolicy: Always
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+        containers:
+          runner:
+            image:
+              repository: data.forgejo.org/forgejo/runner
+              tag: 13.2.2@sha256:a8543a45fe62bebef0534d5c223cf485d3294e6dd2e42a82dbcbfd40c54a6a22
+            command:
+              - sh
+              - -ec
+              - |
+                exec /bin/forgejo-runner daemon \
+                  --config /config/runner.yaml \
+                  --url "https://git.codewalker.dev" \
+                  --uuid "$(cat /etc/forgejo-runner-secret/uuid)" \
+                  --token-url file:///etc/forgejo-runner-secret/token
+            resources:
+              requests:
+                cpu: 5m
                 memory: 256Mi
               limits:
                 memory: 1Gi
-      runner:
-        capacity: 2
-        labels:
-          - ubuntu-latest:k8s:///config/podspec-default.yaml
-          - ubuntu-24.04:k8s:///config/podspec-default.yaml
-          - default:k8s:///config/podspec-default.yaml
-          - docker:k8s:///config/podspec-dind.yaml
-          - home-ops:k8s:///config/podspec-home-ops.yaml
-        timeout: 3h
-        shutdown_timeout: 3m
-    podSpecs:
-      podspec-default.yaml: |-
-        containers:
-          - env:
-              - name: DEBIAN_FRONTEND
-                value: noninteractive
-            image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-24.04@sha256:8b7a25c7b3235c27e97df1cbb8411c1d12d2676e739265b5fbb66bb55f72dbf6
-            imagePullPolicy: IfNotPresent
-            name: main
-            resources:
-              limits:
-                memory: 2Gi
-              requests:
-                cpu: 100m
-                memory: 256Mi
-        restartPolicy: Never
-      podspec-dind.yaml: |-
-        initContainers:
-          - name: dind
-            image: docker:29-dind
             securityContext:
-              privileged: true
-            restartPolicy: Always
-            env:
-              - name: DOCKER_TLS_CERTDIR
-                value: /certs
-            resources:
-              requests:
-                cpu: 100m
-                memory: 256Mi
-              limits:
-                memory: 4Gi
-            volumeMounts:
-              - name: docker-storage
-                mountPath: /var/lib/docker
-              - name: docker-certs
-                mountPath: /certs
-              - name: shared
-                mountPath: /shared
-            startupProbe:
-              exec:
-                command:
-                  - sh
-                  - -c
-                  - docker --tlsverify --tlscacert=/certs/client/ca.pem --tlscert=/certs/client/cert.pem --tlskey=/certs/client/key.pem -H tcp://localhost:2376 info
-              initialDelaySeconds: 5
-              periodSeconds: 1
-              failureThreshold: 30
-        containers:
-          - env:
-              - name: DEBIAN_FRONTEND
-                value: noninteractive
-              - name: DOCKER_HOST
-                value: tcp://localhost:2376
-              - name: DOCKER_TLS_VERIFY
-                value: "1"
-              - name: DOCKER_CERT_PATH
-                value: /certs/client
-            image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-24.04@sha256:8b7a25c7b3235c27e97df1cbb8411c1d12d2676e739265b5fbb66bb55f72dbf6
-            imagePullPolicy: IfNotPresent
-            name: main
-            resources:
-              limits:
-                memory: 2Gi
-              requests:
-                cpu: 100m
-                memory: 256Mi
-            volumeMounts:
-              - name: docker-certs
-                mountPath: /certs
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+    persistence:
+      config:
+        type: configMap
+        identifier: config
+        globalMounts:
+          - path: /config
+            readOnly: true
+      # actions/cache store (/data/cache) and host workdirs (/data/act);
+      # persisted so the cache survives runner restarts and Reloader rollouts
+      data:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 20Gi
+        storageClass: miroir-slow-local
+        advancedMounts:
+          forgejo-runner:
+            runner:
+              - path: /data
+            # the plugin reads the runner's action cache for its CopyLocal fast path
+            k8s-plugin:
+              - path: /data
                 readOnly: true
-        volumes:
-          - name: docker-storage
-            emptyDir: {}
-          - name: docker-certs
-            emptyDir: {}
-        restartPolicy: Never
-      podspec-home-ops.yaml: |-
-        containers:
-          - env:
-              - name: DEBIAN_FRONTEND
-                value: noninteractive
-              - name: NODE
-                valueFrom:
-                  fieldRef:
-                    fieldPath: status.hostIP
-            image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-24.04@sha256:8b7a25c7b3235c27e97df1cbb8411c1d12d2676e739265b5fbb66bb55f72dbf6
-            imagePullPolicy: IfNotPresent
-            name: main
-            resources:
-              limits:
-                memory: 2Gi
-              requests:
-                cpu: 100m
-                memory: 256Mi
-            volumeMounts:
-              - mountPath: /var/run/secrets/talos.dev
-                name: talos
+      plugin:
+        type: emptyDir
+        globalMounts:
+          - path: /plugin
+      runner-secret:
+        type: secret
+        name: forgejo-runner-secret
+        advancedMounts:
+          forgejo-runner:
+            runner:
+              - path: /etc/forgejo-runner-secret
                 readOnly: true
-        serviceAccountName: home-ops-runner
-        volumes:
-          - name: talos
-            secret:
-              secretName: home-ops-runner
-        restartPolicy: Never
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp
+    rbac:
+      bindings:
+        forgejo-runner:
+          type: RoleBinding
+          roleRef:
+            identifier: forgejo-runner
+          subjects:
+            - identifier: forgejo-runner
+      roles:
+        forgejo-runner:
+          type: Role
+          rules:
+            - apiGroups:
+                - batch
+              resources:
+                - jobs
+              verbs:
+                - create
+                - delete
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - ""
+              resources:
+                - pods
+              verbs:
+                - get
+                - list
+                - watch
+            - apiGroups:
+                - ""
+              resources:
+                - pods/exec
+              verbs:
+                - create
+                - get
+            - apiGroups:
+                - ""
+              resources:
+                - pods/log
+              verbs:
+                - get
+                - list
+                - watch
+    serviceAccount:
+      forgejo-runner: {}
