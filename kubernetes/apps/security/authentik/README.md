@@ -1,0 +1,44 @@
+# authentik
+
+## Applications as blueprints
+
+OIDC applications are declared as [authentik blueprints](https://docs.goauthentik.io/customize/blueprints/)
+in `app/blueprints/`, so adding an app needs no clicks in the admin UI and no
+hand-made client secret.
+
+How a client secret flows, using karakeep as the example:
+
+1. `selfhosted/karakeep/app/authentik-oidc.yaml` generates the secret
+   `karakeep-oidc` in the app's own namespace (`Password` generator,
+   `refreshPolicy: CreatedOnce`). The app reads `client_secret` from it.
+2. The same file grants the `security/authentik-secret-reader` ServiceAccount
+   `get` on that one secret (`resourceNames`), nothing else.
+3. The `kubernetes-selfhosted` SecretStore here authenticates as that
+   ServiceAccount. It is a namespaced `SecretStore`, so only ExternalSecrets in
+   `security` can use it.
+4. The `authentik-blueprint-karakeep` ExternalSecret reads the secret and renders
+   `blueprints/karakeep.yaml` (shipped as the `authentik-blueprint-templates`
+   ConfigMap) into a Secret.
+5. The worker mounts every `authentik-blueprint-*` Secret under
+   `/blueprints/codewalker` through one projected volume. authentik applies a
+   blueprint when its file content changes, and re-checks hourly.
+
+### Adding an app
+
+- In the app directory: copy `authentik-oidc.yaml` from karakeep and rename it.
+  Point the app's client ID at the slug and its client secret at the generated
+  secret.
+- Here: add `blueprints/<app>.yaml`, list it in the `configMapGenerator`, add an
+  `authentik-blueprint-<app>` ExternalSecret, and add the Secret to the worker's
+  projected volume.
+- An app in a namespace without a store yet also needs a
+  `kubernetes-<namespace>` SecretStore.
+
+### Behaviour to know
+
+- Blueprint-managed fields are reset on every apply; edit them here, not in the UI.
+  Fields the blueprint doesn't set keep their UI values.
+- Deleting a blueprint file doesn't delete the provider/application. Set
+  `state: absent` on its entries and let it apply first, then remove it.
+- Status and errors show under **Customization → Blueprints** in the admin UI
+  and in the worker logs.

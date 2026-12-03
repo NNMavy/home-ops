@@ -3,6 +3,17 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+  - ./blueprints-externalsecret.yaml
   - ./externalsecret.yaml
   - ./helmrelease.yaml
   - ./ocirepository.yaml
+  - ./rbac.yaml
+  - ./secretstore.yaml
+configMapGenerator:
+  - name: authentik-blueprint-templates
+    files:
+      - karakeep.yaml=./blueprints/karakeep.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -1,0 +1,8 @@
+---
+# Identity of the kubernetes-* SecretStores. It holds no permissions here; each app
+# namespace grants it `get` on that app's OIDC client secret only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: authentik-secret-reader
+automountServiceAccountToken: false
