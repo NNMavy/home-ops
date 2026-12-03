@@ -28,6 +28,7 @@ services:
       - --entrypoints.websecure.http.tls.domains[0].main=*.codewalker.dev
       - --providers.docker=true
       - --providers.docker.exposedByDefault=false
+      - --providers.file.directory=/etc/traefik/dynamic
       - --log.level=INFO
       - --log.format=json
       - --accesslog=true
