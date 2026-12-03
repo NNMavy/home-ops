@@ -32,3 +32,28 @@ Secret next to the resource, so no secret is made by hand or stored in 1Password
   resource, which also gives the app a new client ID.
 - The provider is named `<slug>-provider`. Errors show in the resource status and
   the operator logs.
+
+### Apps outside the cluster
+
+zot and Forgejo run in Docker on holocron. Their resources live in
+`security/authentik-operator/external`, each with a `PushSecret` that copies the
+generated client to the app's 1Password item. The secret stays in 1Password after
+the resource is deleted (`deletionPolicy: None`).
+
+- zot: doco-cd reads `zot_oidc_client_id` and `zot_oidc_client_secret` from the
+  `zot` item. Redeploy the stack (or wait for the hourly reconcile) after the
+  client changes.
+- Forgejo keeps its authentication source `NNHomeID` in its own database. After the
+  client changes, copy `authentik_client_id` and `authentik_client_secret` from the
+  `forgejo` item into it:
+
+  ```sh
+  docker exec -u 1000 forgejo forgejo admin auth list
+  docker exec -u 1000 forgejo forgejo admin auth update-oauth --id <ID> \
+    --key '<authentik_client_id>' --secret '<authentik_client_secret>'
+  ```
+
+Immich only reads OAuth settings from its admin UI. Its `PushSecret` copies the
+client to the `immich` item (`IMMICH_AUTHENTIK_CLIENT_ID`,
+`IMMICH_AUTHENTIK_CLIENT_SECRET`); enter them under Administration → Settings →
+OAuth.

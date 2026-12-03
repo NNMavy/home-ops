@@ -10,3 +10,4 @@ resources:
   - ./namespace.yaml
   - ./authentik/ks.yaml
   - ./authentik-operator/ks.yaml
+  - ./authentik-operator/ks-external.yaml

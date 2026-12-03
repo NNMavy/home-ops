@@ -1,0 +1,61 @@
+---
+# OIDC provider and application, created by security/authentik-operator. It
+# generates the client ID and secret and writes them to the forgejo-oauth Secret.
+# Deleting this resource deletes the provider and application in authentik.
+# Forgejo runs in Docker on holocron and keeps its OAuth source in its database.
+# The PushSecret below writes the client to the 1Password forgejo item; apply it
+# with `forgejo admin auth update-oauth` (see security/authentik/README.md).
+apiVersion: goauthentik.io/v1alpha1
+kind: AuthentikOAuth2Application
+metadata:
+  name: forgejo
+spec:
+  name: forgejo
+  slug: git
+  groupBindings:
+    - gitadmin
+    - gitrestricted
+    - gituser
+  openInNewTab: false
+  provider:
+    authorizationFlow: default-provider-authorization-explicit-consent
+    invalidationFlow: default-provider-invalidation-flow
+    redirectUris:
+      - https://git.codewalker.dev/user/oauth2/NNHomeID/callback
+    scopes:
+      - openid
+      - email
+      - profile
+      - git
+    signingKey: authentik Self-signed Certificate
+  secret:
+    name: forgejo-oauth
+    template: |
+      authentik_client_id: {{ .ClientID }}
+      authentik_client_secret: {{ .ClientSecret }}
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/external-secrets.io/pushsecret_v1alpha1.json
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: forgejo-oauth
+spec:
+  deletionPolicy: None
+  refreshInterval: 1h
+  secretStoreRefs:
+    - kind: ClusterSecretStore
+      name: onepassword-connect
+  selector:
+    secret:
+      name: forgejo-oauth
+  data:
+    - match:
+        secretKey: authentik_client_id
+        remoteRef:
+          remoteKey: forgejo
+          property: authentik_client_id
+    - match:
+        secretKey: authentik_client_secret
+        remoteRef:
+          remoteKey: forgejo
+          property: authentik_client_secret

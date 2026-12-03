@@ -193,6 +193,8 @@ spec:
             envFrom:
               - secretRef:
                   name: hermes
+              - secretRef:
+                  name: hermes-oauth
             probes:
               # A fresh cron ticker heartbeat (written every 60s by the gateway) is required.
               liveness:

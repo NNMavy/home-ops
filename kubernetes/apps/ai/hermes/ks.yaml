@@ -8,6 +8,8 @@ spec:
   components:
     - ../../../../components/kopiur/backup
   dependsOn:
+    - name: authentik-operator
+      namespace: security
     - name: agentgateway
       namespace: ai
   interval: 1h

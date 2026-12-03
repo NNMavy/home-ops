@@ -1,0 +1,33 @@
+---
+# OIDC provider and application, created by security/authentik-operator. It
+# generates the client ID and secret and writes them to the immich-oauth Secret.
+# Deleting this resource deletes the provider and application in authentik.
+# Immich only reads OAuth settings from its admin UI, so the PushSecret below
+# copies the client to the 1Password immich item; enter it in the Immich UI.
+apiVersion: goauthentik.io/v1alpha1
+kind: AuthentikOAuth2Application
+metadata:
+  name: immich
+spec:
+  name: immich
+  slug: immich
+  groupBindings:
+    - Codewalker Admins
+  openInNewTab: false
+  provider:
+    authorizationFlow: default-provider-authorization-explicit-consent
+    invalidationFlow: default-provider-invalidation-flow
+    redirectUris:
+      - app.immich:///oauth-callback
+      - https://immich.codewalker.dev/auth/login
+      - https://immich.codewalker.dev/user-settings
+    scopes:
+      - openid
+      - email
+      - profile
+    signingKey: authentik Self-signed Certificate
+  secret:
+    name: immich-oauth
+    template: |
+      IMMICH_AUTHENTIK_CLIENT_ID: {{ .ClientID }}
+      IMMICH_AUTHENTIK_CLIENT_SECRET: {{ .ClientSecret }}

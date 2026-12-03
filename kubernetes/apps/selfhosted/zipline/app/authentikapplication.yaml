@@ -1,0 +1,36 @@
+---
+# OIDC provider and application, created by security/authentik-operator. It
+# generates the client ID and secret and writes them to the zipline-oauth Secret.
+# Deleting this resource deletes the provider and application in authentik.
+apiVersion: goauthentik.io/v1alpha1
+kind: AuthentikOAuth2Application
+metadata:
+  name: zipline
+spec:
+  name: zipline
+  slug: zipline
+  groupBindings:
+    - Codewalker Admins
+  openInNewTab: false
+  provider:
+    authorizationFlow: default-provider-authorization-explicit-consent
+    invalidationFlow: default-provider-invalidation-flow
+    redirectUris:
+      - https://zipline.codewalker.dev/api/auth/oauth/oidc
+    scopes:
+      - openid
+      - email
+      - profile
+      - offline_access
+    signingKey: authentik Self-signed Certificate
+  secret:
+    name: zipline-oauth
+    template: |
+      # Zipline's OAUTH_OIDC_* variables override (and lock) the dashboard OIDC settings.
+      OAUTH_OIDC_CLIENT_ID: {{ .ClientID }}
+      OAUTH_OIDC_CLIENT_SECRET: {{ .ClientSecret }}
+      OAUTH_OIDC_AUTHORIZE_URL: {{ .AuthURL }}
+      OAUTH_OIDC_TOKEN_URL: {{ .TokenURL }}
+      OAUTH_OIDC_USERINFO_URL: {{ .UserInfoURL }}
+      OAUTH_OIDC_END_SESSION_URL: {{ .LogoutURL }}
+      OAUTH_OIDC_REDIRECT_URI: https://zipline.codewalker.dev/api/auth/oauth/oidc

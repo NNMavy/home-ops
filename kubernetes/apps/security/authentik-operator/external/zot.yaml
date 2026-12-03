@@ -1,0 +1,59 @@
+---
+# OIDC provider and application, created by security/authentik-operator. It
+# generates the client ID and secret and writes them to the zot-oauth Secret.
+# Deleting this resource deletes the provider and application in authentik.
+# zot runs in Docker on holocron: the PushSecret below writes the client to the
+# 1Password zot item, which doco-cd reads (docker/holocron/.doco-cd.yaml).
+apiVersion: goauthentik.io/v1alpha1
+kind: AuthentikOAuth2Application
+metadata:
+  name: zot
+spec:
+  name: zot
+  slug: zot
+  groupBindings:
+    - zot-admins
+    - zot-users
+  openInNewTab: false
+  provider:
+    authorizationFlow: default-provider-authorization-explicit-consent
+    invalidationFlow: default-provider-invalidation-flow
+    redirectUris:
+      - https://registry.codewalker.dev/zot/auth/callback/oidc
+    scopes:
+      - openid
+      - email
+      - profile
+      - zot
+    signingKey: authentik Self-signed Certificate
+  secret:
+    name: zot-oauth
+    template: |
+      zot_oidc_client_id: {{ .ClientID }}
+      zot_oidc_client_secret: {{ .ClientSecret }}
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/external-secrets.io/pushsecret_v1alpha1.json
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: zot-oauth
+spec:
+  deletionPolicy: None
+  refreshInterval: 1h
+  secretStoreRefs:
+    - kind: ClusterSecretStore
+      name: onepassword-connect
+  selector:
+    secret:
+      name: zot-oauth
+  data:
+    - match:
+        secretKey: zot_oidc_client_id
+        remoteRef:
+          remoteKey: zot
+          property: zot_oidc_client_id
+    - match:
+        secretKey: zot_oidc_client_secret
+        remoteRef:
+          remoteKey: zot
+          property: zot_oidc_client_secret
