@@ -75,6 +75,11 @@ spec:
     worker:
       autoscaling:
         enabled: false
+      # Workers share one task queue. During a rolling update the old pod (without a
+      # newly added blueprint mount) can pick up the apply task the new pod queued at
+      # startup and fail with "No such file or directory".
+      deploymentStrategy:
+        type: Recreate
       # Blueprints rendered by the authentik-blueprint-* ExternalSecrets. Sources are
       # optional so an unsynced app secret can't block the worker from starting.
       # authentik re-applies a blueprint whenever its file content changes.
