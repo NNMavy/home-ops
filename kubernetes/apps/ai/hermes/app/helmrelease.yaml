@@ -274,6 +274,14 @@ spec:
             app:
               - path: /mnt/secrets/agentgateway
                 readOnly: true
+      authentik-token:
+        type: secret
+        name: hermes-authentik
+        advancedMounts:
+          hermes:
+            app:
+              - path: /mnt/secrets/authentik
+                readOnly: true
       mise:
         type: image
         image: ghcr.io/jdx/mise:2026.12.1
