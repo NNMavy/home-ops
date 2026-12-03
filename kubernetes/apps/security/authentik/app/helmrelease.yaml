@@ -97,8 +97,5 @@ spec:
           projected:
             sources:
               - secret:
-                  name: authentik-blueprint-karakeep
-                  optional: true
-              - secret:
                   name: authentik-blueprint-paperless
                   optional: true

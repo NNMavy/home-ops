@@ -34,6 +34,10 @@ spec:
             envFrom:
               - secretRef:
                   name: karakeep-secret
+              # OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET, OAUTH_WELLKNOWN_URL from
+              # the authentik operator (authentikapplication.yaml)
+              - secretRef:
+                  name: karakeep-oauth
             env:
               BROWSER_WEB_URL: http://karakeep-chrome.selfhosted.svc.cluster.local:9222
               CRAWLER_DOWNLOAD_BANNER_IMAGE: true
@@ -43,13 +47,6 @@ spec:
               DISABLE_SIGNUPS: true
               MEILI_ADDR: http://karakeep-meilisearch.selfhosted.svc.cluster.local:7700
               NEXTAUTH_URL: https://karakeep.codewalker.dev
-              # OIDC client registered by authentik's karakeep blueprint
-              OAUTH_CLIENT_ID: karakeep
-              OAUTH_CLIENT_SECRET:
-                valueFrom:
-                  secretKeyRef:
-                    name: karakeep-oidc
-                    key: client_secret
               DISABLE_NEW_RELEASE_CHECK: true
               COREPACK_INTEGRITY_KEYS: 0
               INFERENCE_TEXT_MODEL: gemini-2.5-flash
