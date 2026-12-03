@@ -75,3 +75,17 @@ spec:
     worker:
       autoscaling:
         enabled: false
+      # Blueprints rendered by the authentik-blueprint-* ExternalSecrets. Sources are
+      # optional so an unsynced app secret can't block the worker from starting.
+      # authentik re-applies a blueprint whenever its file content changes.
+      volumeMounts:
+        - name: codewalker-blueprints
+          mountPath: /blueprints/codewalker
+          readOnly: true
+      volumes:
+        - name: codewalker-blueprints
+          projected:
+            sources:
+              - secret:
+                  name: authentik-blueprint-karakeep
+                  optional: true

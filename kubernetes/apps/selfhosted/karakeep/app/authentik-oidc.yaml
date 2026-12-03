@@ -1,0 +1,57 @@
+---
+# OIDC client secret, generated in-cluster. authentik reads it through
+# security/authentik's kubernetes-selfhosted SecretStore and renders it into
+# its karakeep blueprint.
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/generators.external-secrets.io/password_v1alpha1.json
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: karakeep-oidc
+spec:
+  allowRepeat: true
+  length: 64
+  noUpper: false
+  symbols: 0
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/external-secrets.io/externalsecret_v1.json
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: karakeep-oidc
+spec:
+  # A new secret after a rebuild is fine: authentik re-reads it from here.
+  refreshPolicy: CreatedOnce
+  target:
+    name: karakeep-oidc
+    creationPolicy: Owner
+    template:
+      data:
+        client_secret: "{{ .password }}"
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          kind: Password
+          name: karakeep-oidc
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: authentik-read-karakeep-oidc
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["karakeep-oidc"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: authentik-read-karakeep-oidc
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: authentik-read-karakeep-oidc
+subjects:
+  - kind: ServiceAccount
+    name: authentik-secret-reader
+    namespace: security
