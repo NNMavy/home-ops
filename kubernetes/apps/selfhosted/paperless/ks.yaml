@@ -12,6 +12,8 @@ spec:
   components:
     - ../../../../components/valkey
   dependsOn:
+    - name: authentik-operator
+      namespace: security
     - name: cloudnative-pg-cluster
       namespace: database
   interval: 1h

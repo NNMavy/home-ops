@@ -1,0 +1,30 @@
+---
+# OIDC provider and application, created by security/authentik-operator. It
+# generates the client ID and secret and writes them to the paperless-oauth Secret.
+# Deleting this resource deletes the provider and application in authentik.
+apiVersion: goauthentik.io/v1alpha1
+kind: AuthentikOAuth2Application
+metadata:
+  name: paperless
+spec:
+  name: paperless
+  slug: paperless
+  groupBindings:
+    - Codewalker Admins
+  openInNewTab: false
+  provider:
+    authorizationFlow: default-provider-authorization-explicit-consent
+    invalidationFlow: default-provider-invalidation-flow
+    redirectUris:
+      - https://paperless.codewalker.dev/accounts/oidc/authentik/login/callback/
+    scopes:
+      - openid
+      - email
+      - profile
+    signingKey: authentik Self-signed Certificate
+  secret:
+    name: paperless-oauth
+    template: |
+      OIDC_CLIENT_ID: {{ .ClientID }}
+      OIDC_CLIENT_SECRET: {{ .ClientSecret }}
+      OIDC_SERVER_URL: {{ .ProviderInfoURL }}
