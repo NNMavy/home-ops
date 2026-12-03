@@ -39,6 +39,12 @@ spec:
       postgresql:
         host: "postgres-pgbouncer-rw.database.svc.cluster.local."
         name: "authentik"
+      storage:
+        backend: s3
+        s3:
+          addressing_style: path
+          bucket_name: authentik
+          endpoint: https://s3.codewalker.dev
 
     postgresql:
       enabled: false
