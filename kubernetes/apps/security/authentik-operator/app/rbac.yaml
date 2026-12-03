@@ -1,0 +1,29 @@
+# The chart's ClusterRole grants events only in the core ("") API group, but the
+# operator records through events.k8s.io, so every event is rejected as forbidden.
+# Remove this once upstream (JeffResc/authentik-k8s-operator) adds the rule.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: authentik-operator-extra-permissions
+rules:
+  - apiGroups:
+      - "events.k8s.io"
+    resources:
+      - "events"
+    verbs:
+      - "create"
+      - "patch"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: authentik-operator-extra-permissions
+subjects:
+  - kind: ServiceAccount
+    name: authentik-operator
+    namespace: security
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: authentik-operator-extra-permissions
