@@ -20,6 +20,8 @@ spec:
     controllers:
       main:
         type: deployment
+        annotations:
+          reloader.stakater.com/auto: "true"
         pod:
           labels:
             egress.policy.home.arpa/block-all: "true"
@@ -29,7 +31,7 @@ spec:
             image:
               repository: ghcr.io/home-operations/postgres-init
               tag: 18.7
-            envFrom: &envFrom
+            envFrom:
               - secretRef:
                   name: zipline-secret
         containers:
@@ -41,7 +43,11 @@ spec:
               CORE_PORT: &port 4000
               DATASOURCE_TYPE: local
               DATASOURCE_LOCAL_DIRECTORY: /uploads
-            envFrom: *envFrom
+            envFrom:
+              - secretRef:
+                  name: zipline-secret
+              - secretRef:
+                  name: zipline-oauth
             probes:
               liveness:
                 enabled: true

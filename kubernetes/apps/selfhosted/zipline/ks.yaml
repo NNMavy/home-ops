@@ -12,6 +12,8 @@ spec:
   components:
     - ../../../../components/kopiur/backup
   dependsOn:
+    - name: authentik-operator
+      namespace: security
     - name: kopiur
       namespace: system
   interval: 1h

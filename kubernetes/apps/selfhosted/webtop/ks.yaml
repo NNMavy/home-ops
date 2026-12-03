@@ -9,6 +9,8 @@ spec:
     - ../../../../components/gpu
     - ../../../../components/kopiur/backup
   dependsOn:
+    - name: authentik-operator
+      namespace: security
     - name: intel-gpu-resource-driver
       namespace: kube-system
     - name: kopiur

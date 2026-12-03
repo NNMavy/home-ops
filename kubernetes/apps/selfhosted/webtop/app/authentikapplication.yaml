@@ -1,0 +1,30 @@
+---
+# OIDC provider and application, created by security/authentik-operator. It
+# generates the client ID and secret and writes them to the webtop-oauth Secret.
+# Deleting this resource deletes the provider and application in authentik.
+apiVersion: goauthentik.io/v1alpha1
+kind: AuthentikOAuth2Application
+metadata:
+  name: webtop
+spec:
+  name: webtop
+  slug: webtop
+  groupBindings:
+    - webtop-users
+  openInNewTab: false
+  provider:
+    authorizationFlow: default-provider-authorization-explicit-consent
+    invalidationFlow: default-provider-invalidation-flow
+    redirectUris:
+      - https://webtop.codewalker.dev/oauth2/callback
+    scopes:
+      - openid
+      - email
+      - profile
+    signingKey: authentik Self-signed Certificate
+  secret:
+    name: webtop-oauth
+    template: |
+      # Key names required by the Envoy Gateway SecurityPolicy OIDC refs
+      client-id: {{ .ClientID }}
+      client-secret: {{ .ClientSecret }}

@@ -1,0 +1,32 @@
+---
+# OIDC provider and application, created by security/authentik-operator. It
+# generates the client ID and secret and writes them to the hermes-oauth Secret.
+# Deleting this resource deletes the provider and application in authentik.
+apiVersion: goauthentik.io/v1alpha1
+kind: AuthentikOAuth2Application
+metadata:
+  name: hermes
+spec:
+  name: hermes
+  slug: hermes
+  groupBindings:
+    - Codewalker Admins
+  openInNewTab: false
+  provider:
+    authorizationFlow: default-provider-authorization-explicit-consent
+    invalidationFlow: default-provider-invalidation-flow
+    redirectUris:
+      - https://hermes.codewalker.dev/auth/callback
+      - https://hermes-dash.codewalker.dev/auth/callback
+    scopes:
+      - openid
+      - email
+      - profile
+      - offline_access
+    signingKey: authentik Self-signed Certificate
+  secret:
+    name: hermes-oauth
+    template: |
+      # Names Hermes reads (plugins/dashboard_auth/self_hosted); env wins over config.yaml.
+      HERMES_DASHBOARD_OIDC_CLIENT_ID: {{ .ClientID }}
+      HERMES_DASHBOARD_OIDC_CLIENT_SECRET: {{ .ClientSecret }}

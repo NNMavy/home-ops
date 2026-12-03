@@ -9,9 +9,9 @@ spec:
   # carry an authentik session.
   oidc:
     clientIDRef:
-      name: webtop-oidc-secret
+      name: webtop-oauth
     clientSecret:
-      name: webtop-oidc-secret
+      name: webtop-oauth
     logoutPath: /oauth2/logout
     provider:
       issuer: https://authentik.codewalker.dev/application/o/webtop/

@@ -25,17 +25,17 @@ The image includes the prebuilt Webapp and confidential OIDC support.
 Both interfaces sign in through authentik's `hermes` application
 (`https://authentik.codewalker.dev/application/o/hermes/`), sharing one
 confidential client and using `/auth/callback` on their respective hostnames. The
-client ID and secret come from the 1Password `hermes` item (`oauth_client_id`,
-`oauth_client_secret`) through the `hermes` ExternalSecret, as
-`HERMES_DASHBOARD_OIDC_CLIENT_ID` and `HERMES_DASHBOARD_OIDC_CLIENT_SECRET`. These
-environment variables take precedence over the overlay's placeholder `client_id`. Who may sign in is
-decided by the bindings on that authentik application, which live in authentik,
-not in this repository. Every admitted account has full agent access.
+provider and application are declared in `app/authentikapplication.yaml` and created
+by `security/authentik-operator`, which writes the client ID and secret to the
+`hermes-oauth` Secret as `HERMES_DASHBOARD_OIDC_CLIENT_ID` and
+`HERMES_DASHBOARD_OIDC_CLIENT_SECRET`. These environment variables take precedence
+over the overlay's placeholder `client_id`. Who may sign in is decided by the
+resource's `groupBindings` (`Codewalker Admins`). Every admitted account has full agent access.
 
 The Hermes session is the authentik ID token, so it ends when that token expires
 unless authentik also issued a refresh token. The overlay requests the
-`offline_access` scope for this; the authentik provider must also have the
-`offline_access` scope mapping selected, or authentik silently omits the refresh
+`offline_access` scope for this; the provider must also list the
+`offline_access` scope in `app/authentikapplication.yaml`, or authentik silently omits the refresh
 token and users are signed out at every ID-token expiry.
 
 ## Configuration ownership
