@@ -45,6 +45,6 @@ How a client secret flows, using karakeep as the example:
   that ran on that pod.
 - A blueprint in `error` is retried at the next hourly discovery. To retry right
   away, use **Apply** in the blueprint list.
-- The worker uses the `Recreate` strategy. With a rolling update, the old pod
-  could run the new pod's apply task without the new mount and fail with
-  `No such file or directory`.
+- The worker rolls out with `maxSurge: 0`, so the old pod stops before the new
+  one starts. Otherwise the old pod could run the new pod's apply task without
+  the new mount and fail with `No such file or directory`.
