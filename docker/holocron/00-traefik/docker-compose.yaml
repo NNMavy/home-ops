@@ -1,4 +1,13 @@
 ---
+configs:
+  truenas-s3:
+    content: |
+      http:
+        services:
+          truenas-s3:
+            loadBalancer:
+              servers:
+                - url: http://172.16.20.2:9000
 networks:
   apps:
     name: apps
@@ -23,13 +32,22 @@ services:
       - --log.format=json
       - --accesslog=true
       - --accesslog.format=json
+    configs:
+      - source: truenas-s3
+        target: /etc/traefik/dynamic/truenas-s3.yaml
     container_name: traefik
     environment:
       - OVH_ENDPOINT=ovh-eu
       - OVH_APPLICATION_KEY=${OVH_APPLICATION_KEY}
       - OVH_APPLICATION_SECRET=${OVH_APPLICATION_SECRET}
       - OVH_CONSUMER_KEY=${OVH_CONSUMER_KEY}
-    image: traefik:v3.8.0
+    image: ghcr.io/traefik/traefik:v3.8.0@sha256:cd3078e07dfe0c551b1df6fca2697c52f35da0a18c7bd81da4d3b1f012405098
+    labels:
+      dexd.enabled: 'true'
+      traefik.enable: 'true'
+      traefik.http.routers.truenas-s3.priority: '1000'
+      traefik.http.routers.truenas-s3.rule: Host(`s3.codewalker.dev`)
+      traefik.http.routers.truenas-s3.service: truenas-s3@file
     networks:
       - apps
     ports:
