@@ -41,9 +41,10 @@ generated client to the app's 1Password item. The secret stays in 1Password afte
 the resource is deleted (`deletionPolicy: None`).
 
 - zot: doco-cd reads `zot_oidc_client_id` and `zot_oidc_client_secret` from the
-  `zot` item. Redeploy the stack (or wait for the hourly reconcile) after the
-  client changes.
-- Forgejo keeps its authentication source `NNHomeID` in its own database. After the
+  `zot` item when it deploys. The merge webhook usually runs before the PushSecret
+  has written the new client, so doco-cd sees no change and skips zot. The next
+  hourly poll picks it up; trigger a poll in doco-cd to apply it sooner.
+- Forgejo keeps its authentication source `Codewalker` in its own database. After the
   client changes, copy `authentik_client_id` and `authentik_client_secret` from the
   `forgejo` item into it:
 
