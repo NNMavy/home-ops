@@ -1,0 +1,27 @@
+---
+# OIDC provider and application, created by security/authentik-operator. It
+# generates the client ID and secret and writes them to the karakeep-oauth Secret.
+# Deleting this resource deletes the provider and application in authentik.
+apiVersion: goauthentik.io/v1alpha1
+kind: AuthentikOAuth2Application
+metadata:
+  name: karakeep
+spec:
+  name: karakeep
+  slug: karakeep
+  provider:
+    authorizationFlow: default-provider-authorization-explicit-consent
+    invalidationFlow: default-provider-invalidation-flow
+    redirectUris:
+      - https://karakeep.codewalker.dev/api/auth/callback/custom
+    scopes:
+      - openid
+      - email
+      - profile
+    signingKey: authentik Self-signed Certificate
+  secret:
+    name: karakeep-oauth
+    template: |
+      OAUTH_CLIENT_ID: {{ .ClientID }}
+      OAUTH_CLIENT_SECRET: {{ .ClientSecret }}
+      OAUTH_WELLKNOWN_URL: {{ .ProviderInfoURL }}

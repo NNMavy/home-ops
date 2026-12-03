@@ -6,18 +6,18 @@ OIDC applications are declared as [authentik blueprints](https://docs.goauthenti
 in `app/blueprints/`, so adding an app needs no clicks in the admin UI and no
 hand-made client secret.
 
-How a client secret flows, using karakeep as the example:
+How a client secret flows, using paperless as the example:
 
-1. `selfhosted/karakeep/app/authentik-oidc.yaml` generates the secret
-   `karakeep-oidc` in the app's own namespace (`Password` generator,
+1. `selfhosted/paperless/app/authentik-oidc.yaml` generates the secret
+   `paperless-oidc` in the app's own namespace (`Password` generator,
    `refreshPolicy: CreatedOnce`). The app reads `client_secret` from it.
 2. The same file grants the `security/authentik-secret-reader` ServiceAccount
    `get` on that one secret (`resourceNames`), nothing else.
 3. The `kubernetes-selfhosted` SecretStore here authenticates as that
    ServiceAccount. It is a namespaced `SecretStore`, so only ExternalSecrets in
    `security` can use it.
-4. The `authentik-blueprint-karakeep` ExternalSecret reads the secret and renders
-   `blueprints/karakeep.yaml` (shipped as the `authentik-blueprint-templates`
+4. The `authentik-blueprint-paperless` ExternalSecret reads the secret and renders
+   `blueprints/paperless.yaml` (shipped as the `authentik-blueprint-templates`
    ConfigMap) into a Secret.
 5. The worker mounts every `authentik-blueprint-*` Secret under
    `/blueprints/codewalker` through one projected volume. authentik applies a
@@ -25,7 +25,7 @@ How a client secret flows, using karakeep as the example:
 
 ### Adding an app
 
-- In the app directory: copy `authentik-oidc.yaml` from karakeep and rename it.
+- In the app directory: copy `authentik-oidc.yaml` from paperless and rename it.
   Point the app's client ID at the slug and its client secret at the generated
   secret.
 - Here: add `blueprints/<app>.yaml`, list it in the `configMapGenerator`, add an
