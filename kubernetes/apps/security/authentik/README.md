@@ -33,6 +33,9 @@ How a client secret flows, using karakeep as the example:
   projected volume.
 - An app in a namespace without a store yet also needs a
   `kubernetes-<namespace>` SecretStore.
+- If the app needs the secret inside a larger value (paperless's
+  `PAPERLESS_SOCIALACCOUNT_PROVIDERS` JSON), load it as an earlier `env` entry
+  and reference it as `$(VAR)` instead of templating it from 1Password.
 
 ### Behaviour to know
 
