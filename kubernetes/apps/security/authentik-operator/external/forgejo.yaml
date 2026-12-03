@@ -21,7 +21,7 @@ spec:
     authorizationFlow: default-provider-authorization-explicit-consent
     invalidationFlow: default-provider-invalidation-flow
     redirectUris:
-      - https://git.codewalker.dev/user/oauth2/NNHomeID/callback
+      - https://git.codewalker.dev/user/oauth2/Codewalker/callback
     scopes:
       - openid
       - email
