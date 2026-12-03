@@ -2,7 +2,7 @@
 services:
   adguard:
     container_name: adguard
-    image: adguard/adguardhome:v1.0.0
+    image: adguard/adguardhome:v1.0.1
     restart: always
     network_mode: "host"
     volumes:
