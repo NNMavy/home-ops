@@ -41,4 +41,10 @@ How a client secret flows, using karakeep as the example:
 - Deleting a blueprint file doesn't delete the provider/application. Set
   `state: absent` on its entries and let it apply first, then remove it.
 - Status and errors show under **Customization → Blueprints** in the admin UI
-  and in the worker logs.
+  and in the task logs (**System → Tasks**). The worker logs only cover tasks
+  that ran on that pod.
+- A blueprint in `error` is retried at the next hourly discovery. To retry right
+  away, use **Apply** in the blueprint list.
+- The worker uses the `Recreate` strategy. With a rolling update, the old pod
+  could run the new pod's apply task without the new mount and fail with
+  `No such file or directory`.
