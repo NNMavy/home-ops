@@ -1,0 +1,31 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: authentik-operator
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: authentik-operator
+  interval: 30m
+  values:
+    # Public URL on purpose: the operator copies the issuer/discovery URLs that
+    # authentik builds from the request host into each app's Secret.
+    authentik:
+      existingSecret:
+        key: AUTHENTIK_TOKEN
+        name: authentik-operator-secret
+      url: https://authentik.codewalker.dev
+    controller:
+      # Any namespace can create AuthentikOAuth2Application resources, so pin
+      # the signing key they may reference.
+      allowedSigningKeypairs:
+        - authentik Self-signed Certificate
+    image:
+      # The chart default (ghcr.io/JeffResc/authentik-k8s-operator) is not published.
+      repository: ghcr.io/jeffresc/authentik-operator
+      tag: 0.2.10@sha256:2b87522886ad50406d9213d772703ee5b28f02ad4a702fb3495eb8bb868208ce
+    metrics:
+      serviceMonitor:
+        enabled: true
