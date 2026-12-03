@@ -13,6 +13,7 @@ configMapGenerator:
   - name: authentik-blueprint-templates
     files:
       - karakeep.yaml=./blueprints/karakeep.yaml
+      - paperless.yaml=./blueprints/paperless.yaml
 generatorOptions:
   disableNameSuffixHash: true
   annotations:

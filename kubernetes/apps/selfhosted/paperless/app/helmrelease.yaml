@@ -44,6 +44,32 @@ spec:
             image:
               repository: ghcr.io/paperless-ngx/paperless-ngx
               tag: 3.5.1
+            env:
+              # OIDC client registered by authentik's paperless blueprint. A list, not a
+              # map: Kubernetes only expands $(VAR) for variables defined earlier.
+              - name: PAPERLESS_OIDC_CLIENT_SECRET
+                valueFrom:
+                  secretKeyRef:
+                    name: paperless-oidc
+                    key: client_secret
+              - name: PAPERLESS_SOCIALACCOUNT_PROVIDERS
+                value: >
+                  {
+                    "openid_connect": {
+                      "APPS": [
+                        {
+                          "provider_id": "authentik",
+                          "name": "Authentik",
+                          "client_id": "paperless",
+                          "secret": "$(PAPERLESS_OIDC_CLIENT_SECRET)",
+                          "settings": {
+                            "server_url": "https://authentik.codewalker.dev/application/o/paperless/.well-known/openid-configuration"
+                          }
+                        }
+                      ],
+                      "OAUTH_PKCE_ENABLED": "True"
+                    }
+                  }
             envFrom:
               - secretRef:
                   name: paperless-secret
