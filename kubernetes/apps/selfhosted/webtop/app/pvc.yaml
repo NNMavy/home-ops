@@ -1,0 +1,16 @@
+---
+# Not backed up: the desktop state is reproducible. IfNotPresent keeps Flux
+# from patching the existing claim, whose kopiur dataSourceRef is immutable.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: webtop
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: miroir-fast

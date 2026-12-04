@@ -7,20 +7,16 @@ metadata:
 spec:
   components:
     - ../../../../components/gpu
-    - ../../../../components/kopiur/backup
   dependsOn:
     - name: authentik-operator
       namespace: security
     - name: intel-gpu-resource-driver
       namespace: kube-system
-    - name: kopiur
-      namespace: system
   interval: 1h
   path: "./kubernetes/apps/selfhosted/webtop/app"
   postBuild:
     substitute:
       APP: *app
-      KOPIUR_CAPACITY: 50Gi
   prune: true
   sourceRef:
     kind: GitRepository
