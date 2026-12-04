@@ -27,6 +27,11 @@ spec:
         secretKeyRef:
           name: agentgateway
           key: HOME_ASSISTANT_API_KEY
+    - name: KARAKEEP_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: agentgateway
+          key: KARAKEEP_API_KEY
     - name: KRITIKA_API_KEY
       valueFrom:
         secretKeyRef:
@@ -111,6 +116,11 @@ spec:
               - claude/opus-5.5
               - claude/sonnet-5.5
               - mistral/large-4
+              - mistral/small-4
+            - key: ${KARAKEEP_API_KEY}
+              metadata:
+                client: karakeep
+              allowedModels:
               - mistral/small-4
             - key: ${KRITIKA_API_KEY}
               metadata:
