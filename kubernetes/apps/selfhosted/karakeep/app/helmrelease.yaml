@@ -49,9 +49,18 @@ spec:
               NEXTAUTH_URL: https://karakeep.codewalker.dev
               DISABLE_NEW_RELEASE_CHECK: true
               COREPACK_INTEGRITY_KEYS: 0
-              INFERENCE_TEXT_MODEL: gemini-2.5-flash
-              INFERENCE_IMAGE_MODEL: gemini-2.5-flash
+              # Mistral Small via the in-cluster agentgateway (ai/agentgateway).
+              # Default INFERENCE_OUTPUT_SCHEMA=structured and image input both work
+              # with mistral-small-2603 through the gateway.
+              INFERENCE_TEXT_MODEL: mistral/small-4
+              INFERENCE_IMAGE_MODEL: mistral/small-4
               MAX_ASSET_SIZE_MB: 100
+              OPENAI_API_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: agentgateway-karakeep
+                    key: key
+              OPENAI_BASE_URL: http://agentgateway.ai.svc.cluster.local:8080/v1
             probes:
               liveness:
                 enabled: true
@@ -166,6 +175,16 @@ spec:
             toPorts:
               - ports:
                   - port: "7700"
+                    protocol: TCP
+          - # AI tagging/summaries via agentgateway (mistral/small-4)
+            toEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: ai
+                  app.kubernetes.io/name: agentgateway
+                  app.kubernetes.io/instance: agentgateway
+            toPorts:
+              - ports:
+                  - port: "8080"
                     protocol: TCP
           - # authentik OIDC over HTTPS hairpin to envoy-external
             toEndpoints:

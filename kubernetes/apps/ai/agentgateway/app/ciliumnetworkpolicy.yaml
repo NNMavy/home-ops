@@ -26,6 +26,10 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: kguardian
             app.kubernetes.io/name: kguardian-llm-bridge
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: selfhosted
+            app.kubernetes.io/name: karakeep
+            app.kubernetes.io/controller: karakeep
       toPorts:
         - ports:
             - port: "8080"
