@@ -6,17 +6,5 @@ resources:
   - ./authentikapplication.yaml
   - ./ocirepository.yaml
   - ./helmrelease.yaml
+  - ./pvc.yaml
   - ./securitypolicy.yaml
-patches:
-  - # Keep the browser/desktop cache out of backups. An explicit list replaces
-    # kopiur's defaults, so the Linux-relevant default is re-added.
-    patch: |-
-      - op: add
-        path: /spec/files
-        value:
-          ignoreRules:
-            - /lost+found
-            - /.cache
-    target:
-      group: kopiur.home-operations.com
-      kind: SnapshotPolicy
