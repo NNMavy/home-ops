@@ -9,6 +9,21 @@ spec:
     kind: OCIRepository
     name: authentik-operator
   interval: 30m
+  # TEMPORARY: operator v0.2.10 bundles the authentik 2026.8 API client, whose
+  # /readyz check fails to parse authentik 2026.11's /core/brands/current/
+  # (missing flags.flows_refresh_others), so the pod never becomes Ready.
+  # Probe /healthz instead until a release includes
+  # https://github.com/JeffResc/authentik-k8s-operator/pull/308, then remove.
+  postRenderers:
+    - kustomize:
+        patches:
+          - patch: |
+              - op: replace
+                path: /spec/template/spec/containers/0/readinessProbe/httpGet/path
+                value: /healthz
+            target:
+              kind: Deployment
+              name: authentik-operator
   values:
     # Public URL on purpose: the operator copies the issuer/discovery URLs that
     # authentik builds from the request host into each app's Secret.
