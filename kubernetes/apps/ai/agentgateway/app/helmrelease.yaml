@@ -10,8 +10,6 @@ spec:
   interval: 30m
   values:
     nameOverride: agentgateway
-    image:
-      tag: v1.7.0
     mode: readonly
     replicaCount: 1
     session:
