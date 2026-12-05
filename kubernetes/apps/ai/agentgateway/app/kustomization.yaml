@@ -7,3 +7,10 @@ resources:
   - ./ocirepository.yaml
   - ./helmrelease.yaml
   - ./httproute.yaml
+  - ./grafanadashboard.yaml
+configMapGenerator:
+  - name: agentgateway-dashboards
+    files:
+      - ./resources/agentgateway-llm-usage.json
+generatorOptions:
+  disableNameSuffixHash: true

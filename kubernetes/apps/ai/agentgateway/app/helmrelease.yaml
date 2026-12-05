@@ -81,11 +81,18 @@ spec:
         memory: 128Mi
       limits:
         memory: 512Mi
+    monitoring:
+      enabled: true
     config:
       config:
         adminAddr: 'off'
         statsAddr: 0.0.0.0:15020
         readinessAddr: 0.0.0.0:15021
+        metrics:
+          fields:
+            add:
+              # Bounded: one value per API key in llm.policies.apiKey.keys
+              client: apiKey.client
       llm:
         port: 8080
         policies:
