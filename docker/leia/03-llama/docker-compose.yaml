@@ -13,6 +13,9 @@ services:
     command:
       - "--models-preset"
       - "/config/config.ini"
+      # Only one model in VRAM at a time; loading another unloads the current one (LRU)
+      - "--models-max"
+      - "1"
     configs:
       - source: llamafile
         target: /config/config.ini
