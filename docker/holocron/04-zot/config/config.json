@@ -44,6 +44,18 @@
   },
   "http": {
     "accessControl": {
+      "groups": {
+        "zot-admins": {
+          "users": [
+            "zot-admin"
+          ]
+        },
+        "zot-users": {
+          "users": [
+            "zot-admin"
+          ]
+        }
+      },
       "adminPolicy": {
         "groups": [
           "zot-admins"
