@@ -11,11 +11,6 @@ alerting:
       failure-threshold: 3
       success-threshold: 2
 
-connectivity:
-  checker:
-    target: 194.242.2.2:53
-    interval: 1m
-
 endpoints:
   - name: Cloudflare
     group: connectivity
