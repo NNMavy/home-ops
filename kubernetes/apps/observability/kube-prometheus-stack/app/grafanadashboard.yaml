@@ -88,3 +88,32 @@ spec:
     matchLabels:
       dashboards: grafana
   url: https://grafana.com/api/dashboards/15762/revisions/22/download
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanafolder_v1beta1.json
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata:
+  name: chrony
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  title: Chrony
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanadashboard_v1beta1.json
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: chrony
+spec:
+  allowCrossNamespaceImport: true
+  configMapRef:
+    key: chrony.json
+    name: chrony-dashboards
+  datasources:
+    - datasourceName: prometheus
+      inputName: DS_PROMETHEUS
+  folderRef: chrony
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
