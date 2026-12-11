@@ -1,80 +1,128 @@
 #!/bin/bash
 # Managed by Ansible. Imports country zones as CrowdSec range decisions.
-# Countries come from the playbook, never from arguments.
+# Countries and their minimum feed sizes come from the playbook, never from arguments.
 set -uo pipefail
 
-COUNTRIES="{{ blocked_countries | join(' ') }}"
+COUNTRIES=({% for cc, minimum in blocked_countries.items() %}{{ cc }}:{{ minimum }} {% endfor %})
 ZONE_DIR="/opt/geo-block/zones"
 LOCK_FILE="/run/geo-block.lock"
 PROM_FILE="/var/lib/node_exporter/textfile/geo_block.prom"
 DURATION="192h"
+SUCCESS_METRIC="node_geo_block_last_success_timestamp_seconds"
+COUNTRY_METRIC="node_geo_block_country_last_success_timestamp_seconds"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
+# Strict check for downloads and cached files: final newline (catches a cut-off last
+# record), only IPv4 CIDRs without host bits, no duplicates, at least $2 distinct ranges.
+validate_zone() {
+    python3 - "$1" "$2" <<'PY'
+import ipaddress
+import re
+import sys
+
+try:
+    with open(sys.argv[1], "rb") as f:
+        data = f.read()
+    if not data.endswith(b"\n"):
+        sys.exit(1)
+    seen = set()
+    for line in data.decode("ascii")[:-1].split("\n"):
+        if not re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,3}){3}/(0|[1-9][0-9]?)", line):
+            sys.exit(1)
+        net = ipaddress.IPv4Network(line)  # strict: host bits set raise ValueError
+        if net in seen:
+            sys.exit(1)
+        seen.add(net)
+    if len(seen) < max(int(sys.argv[2]), 1):
+        sys.exit(1)
+except (OSError, ValueError):
+    sys.exit(1)
+PY
+}
+
 exec 200>"$LOCK_FILE"
-flock -n 200 || { log "another run is active, exiting"; exit 0; }
+flock -n 200 || { log "ERROR could not acquire import lock; retry later"; exit 1; }
 
 mkdir -p "$ZONE_DIR"
-TMP=$(mktemp -d)
+# Stage on the cache filesystem so a validated file replaces its cache atomically.
+TMP=$(mktemp -d "$ZONE_DIR/.import.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
+
+# Previous success timestamps survive any run that does not earn a new one.
+last_success=0
+declare -A last_country=()
+if [[ -f "$PROM_FILE" ]]; then
+    v=$(awk -v m="$SUCCESS_METRIC" '$1 == m && $2 ~ /^[0-9]+$/ { print $2; exit }' "$PROM_FILE")
+    last_success=${v:-0}
+    while read -r cc ts; do
+        [[ -n "$cc" ]] && last_country[$cc]=$ts
+    done < <(sed -nE "s/^${COUNTRY_METRIC}\{country=\"([A-Z]+)\"\} ([0-9]+)\$/\1 \2/p" "$PROM_FILE")
+fi
 
 stale=0
 have=0
+declare -A fresh_country=()
 : > "$TMP/all.txt"
 
-for cc in $COUNTRIES; do
+for spec in "${COUNTRIES[@]}"; do
+    cc="${spec%:*}"
+    minimum="${spec#*:}"
     lc="${cc,,}"
     cache="$ZONE_DIR/$lc.zone"
     url="https://www.ipdeny.com/ipblocks/data/countries/$lc.zone"
-    fresh=0
     if curl -fsS --retry 4 --retry-delay 15 --retry-all-errors --max-time 120 -o "$TMP/$lc.zone" "$url" \
-        && [[ $(wc -l < "$TMP/$lc.zone") -ge 50 ]] \
-        && ! grep -Evq '^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$' "$TMP/$lc.zone"; then
+        && validate_zone "$TMP/$lc.zone" "$minimum"; then
+        chmod 0644 "$TMP/$lc.zone"
         mv "$TMP/$lc.zone" "$cache"
-        chmod 0644 "$cache"
-        fresh=1
+        fresh_country[$cc]=1
+        src=fresh
     else
-        log "WARN download or validation failed for $cc"
-    fi
-    if [[ -f "$cache" ]]; then
-        if [[ $fresh -eq 0 ]]; then
-            age=$(( ( $(date +%s) - $(stat -c %Y "$cache") ) / 86400 ))
-            log "WARN stale $cc ($age days)"
-            stale=$((stale + 1))
-        fi
-        n=$(wc -l < "$cache")
-        if [[ $fresh -eq 1 ]]; then src=fresh; else src=cached; fi
-        log "$cc: $n ranges ($src)"
-        cat "$cache" >> "$TMP/all.txt"
-        have=$((have + 1))
-    else
-        log "ERROR no data for $cc, skipped"
         stale=$((stale + 1))
+        log "WARN download or validation failed for $cc (minimum $minimum ranges)"
+        if ! validate_zone "$cache" "$minimum"; then
+            log "ERROR no valid cached data for $cc, skipped"
+            continue
+        fi
+        src=cached
     fi
+    log "$cc: $(wc -l < "$cache") ranges ($src)"
+    cat "$cache" >> "$TMP/all.txt"
+    have=$((have + 1))
 done
 
+imported=0
 if [[ $have -eq 0 ]]; then
     log "ERROR no country has data, nothing imported"
-    exit 1
-fi
-
-if ! docker exec -i crowdsec cscli decisions import -i - --format values --scope range --type ban \
+elif docker exec -i crowdsec cscli decisions import -i - --format values --scope range --type ban \
     --duration "$DURATION" --reason geo-block --batch 2000 < "$TMP/all.txt"; then
+    imported=1
+    total=$(docker exec crowdsec cscli decisions list --origin cscli-import --limit 0 -o json 2>/dev/null \
+        | python3 -c 'import json,sys; print(len(json.load(sys.stdin) or []))' 2>/dev/null || echo unknown)
+    log "imported $(wc -l < "$TMP/all.txt") ranges from $have countries; active cscli-import decisions: $total; stale/missing countries: $stale"
+else
     log "ERROR cscli decisions import failed"
-    exit 1
 fi
 
-# python3 is used for counting because jq may not be installed.
-total=$(docker exec crowdsec cscli decisions list --origin cscli-import --limit 0 -o json 2>/dev/null \
-    | python3 -c 'import json,sys; print(len(json.load(sys.stdin) or []))' 2>/dev/null || echo unknown)
-log "imported $(wc -l < "$TMP/all.txt") ranges from $have countries; active cscli-import decisions: $total; stale/missing countries: $stale"
-
-if [[ -d "$(dirname "$PROM_FILE")" ]]; then
-    {
-        echo "# TYPE node_geo_block_last_success_timestamp_seconds gauge"
-        echo "node_geo_block_last_success_timestamp_seconds $(date +%s)"
-        echo "# TYPE node_geo_block_stale_countries gauge"
-        echo "node_geo_block_stale_countries $stale"
-    } > "$PROM_FILE.tmp" && mv "$PROM_FILE.tmp" "$PROM_FILE"
+# Timestamps advance only after the import was accepted, and per country only for feeds
+# downloaded and validated in this run. The overall one needs every country fresh.
+now=$(date +%s)
+if [[ $imported -eq 1 ]]; then
+    for cc in "${!fresh_country[@]}"; do last_country[$cc]=$now; done
+    [[ $stale -eq 0 ]] && last_success=$now
 fi
-exit 0
+
+{
+    echo "# TYPE $SUCCESS_METRIC gauge"
+    echo "$SUCCESS_METRIC $last_success"
+    echo "# TYPE node_geo_block_stale_countries gauge"
+    echo "node_geo_block_stale_countries $stale"
+    echo "# TYPE $COUNTRY_METRIC gauge"
+    for cc in "${!last_country[@]}"; do
+        echo "$COUNTRY_METRIC{country=\"$cc\"} ${last_country[$cc]}"
+    done | sort
+} > "$PROM_FILE.tmp"
+mv "$PROM_FILE.tmp" "$PROM_FILE"
+
+# A degraded run (fallback, failed import) still protects with cached data but stays retryable.
+[[ $imported -eq 1 && $stale -eq 0 ]]

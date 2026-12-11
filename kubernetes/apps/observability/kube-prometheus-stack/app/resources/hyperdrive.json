@@ -1448,7 +1448,7 @@
       "id": 38,
       "type": "timeseries",
       "title": "Local decisions by reason",
-      "description": "origin=crowdsec only (bans from local scenarios).",
+      "description": "origin crowdsec or cscli (local scenarios and manual bans).",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -1490,7 +1490,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (reason) (cs_active_decisions{host=\"hyperdrive\",origin=\"crowdsec\"})",
+          "expr": "sum by (reason) (cs_active_decisions{host=\"hyperdrive\",origin=~\"crowdsec|cscli\"})",
           "refId": "A",
           "legendFormat": "{{reason}}"
         }

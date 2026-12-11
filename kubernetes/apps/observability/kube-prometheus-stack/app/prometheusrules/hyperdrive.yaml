@@ -161,9 +161,9 @@ spec:
             summary: CrowdSec on Hyperdrive has active local bans ({{ $labels.reason }})
             description: >-
               {{ $value }} decisions from the local engine with reason {{ $labels.reason }}. List
-              them with `cscli decisions list --origin crowdsec` in the crowdsec container.
+              them with `cscli decisions list` in the crowdsec container (origin crowdsec = local scenarios, cscli = manual).
           expr: |
-            sum by (reason) (cs_active_decisions{host="hyperdrive",origin="crowdsec"}) > 0
+            sum by (reason) (cs_active_decisions{host="hyperdrive",origin=~"crowdsec|cscli"}) > 0
           for: 0m
           labels:
             host: hyperdrive
