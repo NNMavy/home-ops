@@ -25,6 +25,11 @@ services:
           interval: 3600
       SECRET_PROVIDER: 1password
       SECRET_PROVIDER_ACCESS_TOKEN_FILE: /run/secrets/1pw_token
+      # Cache resolved 1Password secrets across stacks and reconcile runs: every stack
+      # resolves the shared external_secrets on each poll, which exhausts the service
+      # account rate limit ("performing a vault operation: rate limit exceeded").
+      SECRET_PROVIDER_CACHE_ENABLED: "true"
+      SECRET_PROVIDER_CACHE_TTL: 2h
       SELF_UPDATE_ENABLED: "true"
       TZ: Europe/Amsterdam
       WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
