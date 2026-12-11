@@ -13,6 +13,13 @@ server 192.168.100.1 iburst prefer
 # Fallback: authenticated (NTS) public servers. NTS-KE uses 4460/tcp, NTP stays on 123/udp.
 pool ntspool.time.nl iburst nts maxsources 4
 
+# Treat authenticated and unauthenticated sources equally in source selection, so `prefer`
+# on the dish applies. With the default `mix`, the NTS sources get require+trust and the
+# unauthenticated dish is rejected (selectdata state T) unless its interval fits inside
+# theirs, which its wider error bound (~3.8 ms vs ~2.9 ms) never does. A wrong dish is
+# still outvoted as a falseticker by the four NTS sources.
+authselectmode ignore
+
 # Save NTS keys and cookies so restarts don't need a new NTS-KE handshake.
 ntsdumpdir /var/lib/chrony
 
