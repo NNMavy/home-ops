@@ -70,7 +70,8 @@
 			application_secret {$OVH_APPLICATION_SECRET}
 			consumer_key {$OVH_CONSUMER_KEY}
 		}
-		resolvers 1.1.1.1 9.9.9.9
+		# Quad9 answers REFUSED to hyperdrive (#1306); use resolvers that work from the VPS.
+		resolvers 1.1.1.1 8.8.8.8
 	}
 }
 
