@@ -1,0 +1,168 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/scrapeconfig_v1alpha1.json
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: hyperdrive-node-exporter
+spec:
+  scheme: HTTPS
+  metricsPath: /node-exporter/metrics
+  basicAuth:
+    username:
+      name: hyperdrive-metrics-secret
+      key: username
+    password:
+      name: hyperdrive-metrics-secret
+      key: password
+  staticConfigs:
+    - targets:
+        - hyperdrive-metrics.codewalker.dev:443
+      labels:
+        host: hyperdrive
+  relabelings:
+    - action: replace
+      targetLabel: job
+      replacement: node-exporter
+    - action: replace
+      targetLabel: instance
+      replacement: hyperdrive.codewalker.dev:9100
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/scrapeconfig_v1alpha1.json
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: hyperdrive-caddy
+spec:
+  scheme: HTTPS
+  metricsPath: /caddy/metrics
+  basicAuth:
+    username:
+      name: hyperdrive-metrics-secret
+      key: username
+    password:
+      name: hyperdrive-metrics-secret
+      key: password
+  staticConfigs:
+    - targets:
+        - hyperdrive-metrics.codewalker.dev:443
+      labels:
+        host: hyperdrive
+  relabelings:
+    - action: replace
+      targetLabel: job
+      replacement: caddy
+    - action: replace
+      targetLabel: instance
+      replacement: hyperdrive.codewalker.dev
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/scrapeconfig_v1alpha1.json
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: hyperdrive-crowdsec
+spec:
+  scheme: HTTPS
+  metricsPath: /crowdsec/metrics
+  basicAuth:
+    username:
+      name: hyperdrive-metrics-secret
+      key: username
+    password:
+      name: hyperdrive-metrics-secret
+      key: password
+  staticConfigs:
+    - targets:
+        - hyperdrive-metrics.codewalker.dev:443
+      labels:
+        host: hyperdrive
+  relabelings:
+    - action: replace
+      targetLabel: job
+      replacement: crowdsec
+    - action: replace
+      targetLabel: instance
+      replacement: hyperdrive.codewalker.dev
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/scrapeconfig_v1alpha1.json
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: hyperdrive-firewall-bouncer
+spec:
+  scheme: HTTPS
+  metricsPath: /firewall-bouncer/metrics
+  basicAuth:
+    username:
+      name: hyperdrive-metrics-secret
+      key: username
+    password:
+      name: hyperdrive-metrics-secret
+      key: password
+  staticConfigs:
+    - targets:
+        - hyperdrive-metrics.codewalker.dev:443
+      labels:
+        host: hyperdrive
+  relabelings:
+    - action: replace
+      targetLabel: job
+      replacement: crowdsec-firewall-bouncer
+    - action: replace
+      targetLabel: instance
+      replacement: hyperdrive.codewalker.dev
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/scrapeconfig_v1alpha1.json
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: hyperdrive-towonel-edge
+spec:
+  scheme: HTTPS
+  metricsPath: /towonel/metrics
+  basicAuth:
+    username:
+      name: hyperdrive-metrics-secret
+      key: username
+    password:
+      name: hyperdrive-metrics-secret
+      key: password
+  staticConfigs:
+    - targets:
+        - hyperdrive-metrics.codewalker.dev:443
+      labels:
+        host: hyperdrive
+  relabelings:
+    - action: replace
+      targetLabel: job
+      replacement: towonel-edge
+    - action: replace
+      targetLabel: instance
+      replacement: hyperdrive.codewalker.dev
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/scrapeconfig_v1alpha1.json
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: hyperdrive-doco-cd
+spec:
+  scheme: HTTPS
+  metricsPath: /doco-cd/metrics
+  basicAuth:
+    username:
+      name: hyperdrive-metrics-secret
+      key: username
+    password:
+      name: hyperdrive-metrics-secret
+      key: password
+  staticConfigs:
+    - targets:
+        - hyperdrive-metrics.codewalker.dev:443
+      labels:
+        host: hyperdrive
+  relabelings:
+    - action: replace
+      targetLabel: job
+      replacement: doco-cd
+    - action: replace
+      targetLabel: instance
+      replacement: hyperdrive.codewalker.dev
