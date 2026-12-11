@@ -295,6 +295,26 @@
             mode: "0600"
           notify: Restart crowdsec-firewall-bouncer
 
+        - name: crowdsec | Create bouncer systemd drop-in dir
+          ansible.builtin.file:
+            path: /etc/systemd/system/crowdsec-firewall-bouncer.service.d
+            state: directory
+            mode: "0755"
+
+        - name: crowdsec | Start bouncer after Docker (binds to the edge gateway IP)
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/crowdsec-firewall-bouncer.service.d/10-after-docker.conf
+            mode: "0644"
+            content: |
+              [Unit]
+              After=docker.service
+              Wants=docker.service
+
+              [Service]
+              Restart=on-failure
+              RestartSec=10s
+          notify: Restart crowdsec-firewall-bouncer
+
         - name: crowdsec | Enable + start bouncer
           ansible.builtin.systemd:
             name: crowdsec-firewall-bouncer
@@ -368,6 +388,7 @@
         state: restarted
 
     - name: Restart crowdsec-firewall-bouncer
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: crowdsec-firewall-bouncer
         state: restarted
+        daemon_reload: true
