@@ -2,6 +2,7 @@
 	email {$CADDY_ACME_EMAIL}
 	http_port 8080
 	https_port 8443
+	metrics
 
 	layer4 {
 		:443 {
@@ -67,4 +68,41 @@ hyperdrive-doco-cd.codewalker.dev {
 
 hyperdrive-gatus.codewalker.dev {
 	reverse_proxy gatus:8080
+}
+
+hyperdrive-metrics.codewalker.dev {
+	route {
+		# Defense in depth: only the home egress IP, then Basic Auth (#1270).
+		@outside not remote_ip {$HOME_IP}
+		abort @outside
+		basic_auth {
+			{$METRICS_BASIC_AUTH_USERNAME} {$METRICS_BASIC_AUTH_HASH}
+		}
+		handle /caddy/metrics {
+			metrics
+		}
+		handle /node-exporter/metrics {
+			rewrite * /metrics
+			reverse_proxy 172.18.0.1:9100
+		}
+		handle /firewall-bouncer/metrics {
+			rewrite * /metrics
+			reverse_proxy 172.18.0.1:60601
+		}
+		handle /crowdsec/metrics {
+			rewrite * /metrics
+			reverse_proxy crowdsec:6060
+		}
+		handle /towonel/metrics {
+			rewrite * /metrics
+			reverse_proxy towonel-hub:9092
+		}
+		handle /doco-cd/metrics {
+			rewrite * /metrics
+			reverse_proxy doco-cd:9120
+		}
+		handle {
+			respond 404
+		}
+	}
 }
