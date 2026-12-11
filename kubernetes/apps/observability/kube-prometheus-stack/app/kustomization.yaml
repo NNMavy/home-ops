@@ -11,3 +11,9 @@ resources:
   - ./grafanadashboard.yaml
   - ./prometheusrules
   - ./scrapeconfigs
+configMapGenerator:
+  - name: chrony-dashboards
+    files:
+      - ./resources/chrony.json
+generatorOptions:
+  disableNameSuffixHash: true
