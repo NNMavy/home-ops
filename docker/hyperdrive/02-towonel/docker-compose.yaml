@@ -36,19 +36,16 @@ services:
       timeout: 5s
       start_period: 30s
     # renovate: datasource=docker depName=codeberg.org/towonel/towonel-node
-    image: codeberg.org/towonel/towonel-node:1.16.0@sha256:79d395ee4b8ec08e5014b7fa1b1328b67a7898677ba37def4ab6aae5023b24b8
+    image: codeberg.org/towonel/towonel-node:1.16.0
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
     ports:
+      - 22:22
       - "51820:51820/udp"
     restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
     user: "10001:10001"
     volumes:
       - /opt/towonel:/data
