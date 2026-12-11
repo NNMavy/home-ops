@@ -56,3 +56,36 @@ sudo ufw status numbered | grep 22222
 ```
 
 Expect only `22222/tcp ALLOW IN 86.90.235.18 # ssh-home-only`, no `(v6)` line, and the `Assert SSH is home-IP only` task OK. 80, 443, 51820/udp and the 172.18.0.0/16 rules are untouched. Then check-host.net TCP to `hyperdrive:22222` from 3+ non-blocked nodes should time out, and `ssh` from home still works. Rollback: revert the PR and re-run `--tags firewall` (re-add any-source with `sudo ufw allow 22222/tcp` via the console if locked out).
+
+## Alert path tests (local ban, reboot-required, backup ISP)
+
+Live read-only check in Prometheus: `cs_active_decisions` has `origin`, `reason` and `action`. Today only `CAPI` and `cscli-import` series exist, none with `origin=crowdsec`. `node_reboot_required{host="hyperdrive"}` exists and is 0. `CrowdSecLocalBan` is `severity: info`, so it takes the default `ntfy` receiver (low priority, silent).
+
+One mismatch fixed: `cscli decisions add` records `origin=cscli`, which the old `origin="crowdsec"` selector never matched. The alert and the dashboard panel now match `crowdsec|cscli`. Offline only: no ntfy delivery has been seen yet.
+
+Local ban (TEST-NET address, hits no real user). On the host:
+
+```sh
+docker exec crowdsec cscli decisions add --ip 192.0.2.1 --duration 10m --reason test
+```
+
+Within about 3 min (1m scrape plus 1m group wait) `ℹ️ CrowdSecLocalBan` (reason test) should arrive on ntfy topic `alertmanager`. 10m instead of 5m leaves the alert time to fire. Then clean up and expect the "✅ Resolved" message:
+
+```sh
+docker exec crowdsec cscli decisions delete --ip 192.0.2.1
+```
+
+Reboot-required metric. The timer refreshes every 15 min, so force a run, check, and remove the marker right away. The alert has `for: 24h`, so no ntfy is expected from this test; it proves the metric path only.
+
+```sh
+sudo touch /var/run/reboot-required && sudo systemctl start node-reboot-required.service && grep node_reboot /var/lib/node_exporter/textfile/reboot_required.prom
+sudo rm /var/run/reboot-required && sudo systemctl start node-reboot-required.service
+```
+
+Expect `node_reboot_required 1`, then 0 after the removal. After the next scrape, `ALERTS{alertname="HyperdriveRebootRequired",alertstate="pending"}` should appear in Prometheus and go away again.
+
+Backup-ISP failover (once, from home on the backup connection):
+
+1. `ssh -p 22222 hyperdrive` must time out (SSH is home-IP only). The metrics scrape is home-IP only too, so `HyperdriveMetricsUnavailable` fires after 5m (critical, ntfy). That is expected, not a fault.
+2. The tunnel must keep working: open a tunnelled app hostname from the backup ISP, and Gatus `hyperdrive | public app` stays green.
+3. Switch back to the primary ISP: ssh works and the critical alert resolves.
