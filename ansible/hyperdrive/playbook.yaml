@@ -505,6 +505,90 @@
             cmd: /opt/geo-block/crowdsec-geo-import.sh
             creates: /opt/geo-block/zones/ru.zone
 
+    - name: node-exporter
+      tags:
+        - node-exporter
+      block:
+        - name: node-exporter | Create textfile directory
+          ansible.builtin.file:
+            path: /var/lib/node_exporter/textfile
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: node-exporter | Install reboot-required script
+          ansible.builtin.copy:
+            dest: /usr/local/bin/node-reboot-required.sh
+            owner: root
+            group: root
+            mode: "0755"
+            content: |
+              #!/bin/sh
+              # Writes node_reboot_required 0|1 for the node-exporter textfile collector.
+              set -eu
+              DIR=/var/lib/node_exporter/textfile
+              TMP=$(mktemp "$DIR/.reboot_required.XXXXXX")
+              trap 'rm -f "$TMP"' EXIT
+              if [ -e /var/run/reboot-required ]; then v=1; else v=0; fi
+              {
+                echo "# HELP node_reboot_required Whether /var/run/reboot-required exists (1 = reboot pending)."
+                echo "# TYPE node_reboot_required gauge"
+                echo "node_reboot_required $v"
+              } > "$TMP"
+              chmod 0644 "$TMP"
+              mv "$TMP" "$DIR/reboot_required.prom"
+              trap - EXIT
+
+        - name: node-exporter | Install reboot-required service
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/node-reboot-required.service
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              [Unit]
+              Description=Write reboot-required metric for node-exporter
+
+              [Service]
+              Type=oneshot
+              ExecStart=/usr/local/bin/node-reboot-required.sh
+          notify: Reload systemd daemon
+
+        - name: node-exporter | Install reboot-required timer
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/node-reboot-required.timer
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              [Unit]
+              Description=Refresh reboot-required metric every 15 minutes
+
+              [Timer]
+              OnBootSec=1min
+              OnUnitActiveSec=15min
+              Persistent=true
+
+              [Install]
+              WantedBy=timers.target
+          notify: Reload systemd daemon
+
+        - name: node-exporter | Reload systemd now
+          ansible.builtin.systemd:
+            daemon_reload: true
+
+        - name: node-exporter | Enable timer
+          ansible.builtin.systemd:
+            name: node-reboot-required.timer
+            enabled: true
+            state: started
+
+        - name: node-exporter | Run once now
+          ansible.builtin.systemd:
+            name: node-reboot-required.service
+            state: started
+
   handlers:
     - name: Reload systemd daemon
       ansible.builtin.systemd:
