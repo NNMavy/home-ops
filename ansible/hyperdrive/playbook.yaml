@@ -371,14 +371,16 @@
       tags:
         - geo-block
       vars:
+        # Minimum distinct ranges for a feed to count as complete: ~80% of the ipdeny IPv4
+        # counts on 2026-12-11 (in the comment), exact for the tiny KP and CU feeds.
         blocked_countries:
-          - RU
-          - IL
-          - IR
-          - CN
-          - KP
-          - BY
-          - CU
+          RU: 9185  # 11482
+          IL: 846   # 1058
+          IR: 1577  # 1972
+          CN: 7052  # 8815
+          KP: 1     # 1
+          BY: 87    # 109
+          CU: 21    # 21
       block:
         - name: geo-block | Create directory
           ansible.builtin.file:
@@ -500,10 +502,10 @@
             enabled: true
             state: started
 
-        - name: geo-block | Run import once (until a zone cache exists)
+        # No `creates:`: an existing cache does not prove the LAPI accepted the import.
+        - name: geo-block | Run import
           ansible.builtin.command:
             cmd: /opt/geo-block/crowdsec-geo-import.sh
-            creates: /opt/geo-block/zones/ru.zone
 
     - name: node-exporter
       tags:
