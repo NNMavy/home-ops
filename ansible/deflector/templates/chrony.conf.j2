@@ -1,0 +1,43 @@
+# Managed by Ansible (ansible/deflector/playbook.yaml, tag: chrony). Local edits are overwritten.
+# Internal NTP server for the home network, see starforge/home-ops#1263.
+#
+# This file replaces Ubuntu's packaged /etc/chrony/chrony.conf on purpose. It does not
+# include `sourcedir /etc/chrony/sources.d` (Ubuntu's NTS pools, marked `prefer`) or
+# `sourcedir /run/chrony-dhcp` (DHCP option 42 could point deflector back at itself), so the
+# sources below are the only ones.
+
+# Primary: the Starlink dish's built-in NTP server (GPS-derived, stratum 1).
+# Only reachable while the dish is up.
+server 192.168.100.1 iburst prefer
+
+# Fallback: authenticated (NTS) public servers. NTS-KE uses 4460/tcp, NTP stays on 123/udp.
+pool ntspool.time.nl iburst nts maxsources 4
+
+# Save NTS keys and cookies so restarts don't need a new NTS-KE handshake.
+ntsdumpdir /var/lib/chrony
+
+# If every source is lost, keep serving from the local clock at stratum 10 (orphan mode)
+# instead of going silent. Clients see the higher stratum.
+local stratum 10 orphan
+
+# Serve time to the whole internal range. Which clients can actually reach UDP 123 is
+# controlled by the firewall, not here.
+allow 172.16.0.0/12
+
+# chronyc command port: localhost only (chronyc as root also uses the unix socket).
+cmdport 323
+bindcmdaddress 127.0.0.1
+bindcmdaddress ::1
+
+# Step the clock if it is off by more than 1 s, but only in the first 3 updates.
+makestep 1 3
+
+# Let the kernel copy system time to the RTC every 11 minutes.
+rtcsync
+
+driftfile /var/lib/chrony/chrony.drift
+
+# Ubuntu defaults kept from the packaged config.
+logdir /var/log/chrony
+maxupdateskew 100.0
+leapseclist /usr/share/zoneinfo/leap-seconds.list

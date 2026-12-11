@@ -86,6 +86,32 @@
             mode: "0644"
           notify: Restart ssh.socket
 
+    - name: chrony
+      tags:
+        - chrony
+      block:
+        # chrony Conflicts/Replaces time-daemon, so apt removes systemd-timesyncd.
+        - name: chrony | Install chrony
+          ansible.builtin.apt:
+            name: chrony
+            state: present
+            update_cache: false
+
+        - name: chrony | Configure chrony
+          ansible.builtin.template:
+            src: chrony.conf.j2
+            dest: /etc/chrony/chrony.conf
+            owner: root
+            group: root
+            mode: "0644"
+          notify: Restart chrony
+
+        - name: chrony | Enable and start chrony
+          ansible.builtin.service:
+            name: chrony.service
+            enabled: true
+            state: started
+
     - name: docker
       tags:
         - docker
@@ -195,4 +221,9 @@
     - name: Restart unbound
       ansible.builtin.service:
         name: unbound.service
+        state: restarted
+
+    - name: Restart chrony
+      ansible.builtin.service:
+        name: chrony.service
         state: restarted
