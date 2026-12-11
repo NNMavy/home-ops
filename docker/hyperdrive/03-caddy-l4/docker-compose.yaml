@@ -3,7 +3,11 @@ name: caddy-l4
 
 services:
   caddy:
-    image: ghcr.io/bjw-s-labs/caddy-l4:2.11.9
+    image: caddy-l4-ovh:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    pull_policy: build
     container_name: caddy-l4
     restart: unless-stopped
     environment:

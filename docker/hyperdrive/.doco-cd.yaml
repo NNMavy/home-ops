@@ -15,6 +15,7 @@ external_secrets:
   METRICS_BASIC_AUTH_USERNAME: op://automation/hyperdrive-metrics/username
   METRICS_BASIC_AUTH_HASH: op://automation/hyperdrive-metrics/password_hash
 force_recreate: false
+timeout: 15m
 reconciliation:
   enabled: true
   interval: 3600
