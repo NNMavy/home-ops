@@ -106,12 +106,39 @@
             comment: ssh-home-only
 
         # Ordered after the home rule so a run from home never drops SSH.
-        - name: firewall | Remove old any-source SSH rule
+        # Both variants are needed: `ufw allow 22222` (no proto) and
+        # `ufw allow 22222/tcp` are different rules. ufw applies an any-source
+        # rule to IPv4 and IPv6, so deleting it also removes the "(v6)" twin.
+        - name: firewall | Remove old any-source SSH rule (tcp)
           community.general.ufw:
             rule: allow
             port: "{{ host_ssh_port }}"
             proto: tcp
             delete: true
+
+        - name: firewall | Remove old any-source SSH rule (no proto, v4 + v6)
+          community.general.ufw:
+            rule: allow
+            port: "{{ host_ssh_port }}"
+            delete: true
+
+        - name: firewall | Read SSH port rules
+          ansible.builtin.command: ufw status
+          register: ufw_ssh_rules
+          changed_when: false
+          check_mode: false
+
+        # Fails the run if any rule for the SSH port other than the home one remains.
+        - name: firewall | Assert SSH is home-IP only
+          ansible.builtin.assert:
+            that:
+              - >-
+                ufw_ssh_rules.stdout_lines
+                | select('search', '^' ~ host_ssh_port ~ '(/| )')
+                | reject('search', 'ssh-home-only')
+                | list | length == 0
+            fail_msg: "Any-source rule for port {{ host_ssh_port }} still present in ufw status"
+          when: not ansible_check_mode
 
         - name: firewall | Allow ports
           community.general.ufw:

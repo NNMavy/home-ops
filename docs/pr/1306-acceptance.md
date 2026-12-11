@@ -38,3 +38,21 @@ docker exec crowdsec cscli decisions list --origin cscli-import --limit 0 -o jso
 ```
 
 It rises by 22 (KP + CU) versus before the run, assuming the other 5 countries were already loaded. Rollback: revert the PR and re-run the playbook with `--tags geo-block`.
+
+## SSH 22222 home-IP only
+
+The earlier paste showed two leftover any-source rules: `22222` with no proto (rule 1) and its `22222 (v6)` twin (rule 8). The old delete only matched `22222/tcp`, so both stayed and DE check-host nodes could connect. The playbook now also deletes the no-proto rule (ufw removes the v4 and v6 entries together) after the home rule exists, then fails the run if any other 22222 rule remains. Run from the home connection, not the backup ISP. Lockout fallback: provider console.
+
+```sh
+sudo ufw status numbered | grep 22222
+ansible-playbook -i hyperdrive, ansible/hyperdrive/playbook.yaml --tags firewall --check --diff
+```
+
+Paste back the grep. Before the run it lists the home rule plus the no-proto v4 and v6 rules. Then the real run, and the same grep:
+
+```sh
+ansible-playbook -i hyperdrive, ansible/hyperdrive/playbook.yaml --tags firewall
+sudo ufw status numbered | grep 22222
+```
+
+Expect only `22222/tcp ALLOW IN 86.90.235.18 # ssh-home-only`, no `(v6)` line, and the `Assert SSH is home-IP only` task OK. 80, 443, 51820/udp and the 172.18.0.0/16 rules are untouched. Then check-host.net TCP to `hyperdrive:22222` from 3+ non-blocked nodes should time out, and `ssh` from home still works. Rollback: revert the PR and re-run `--tags firewall` (re-add any-source with `sudo ufw allow 22222/tcp` via the console if locked out).
