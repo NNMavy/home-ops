@@ -65,6 +65,19 @@ spec:
         - name: severity
           value: warning
           matchType: =
+    - sourceMatch:
+        - name: alertname
+          value: HyperdriveMetricsUnavailable
+          matchType: =
+      targetMatch:
+        - name: host
+          value: hyperdrive
+          matchType: =
+        - name: alertname
+          value: HyperdriveMetricsUnavailable
+          matchType: "!="
+      equal:
+        - host
   receivers:
     - name: blackhole
     - name: hyperdrive-heartbeat
