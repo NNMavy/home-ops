@@ -6,7 +6,7 @@
 
 	layer4 {
 		:443 {
-      matching_timeout 15s
+			matching_timeout 15s
 			@local tls sni {$VPS_LOCAL_HOSTS}
 			route @local {
 				proxy {
@@ -57,20 +57,39 @@
 	}
 }
 
+# DNS-01 for every site: ACME validators never connect to the VPS, so the
+# CrowdSec custom/gafam-asn ban on AWS ranges cannot break renewals (#1306
+# decision 1).
+(dns01) {
+	tls {
+		dns ovh {
+			endpoint {$OVH_ENDPOINT}
+			application_key {$OVH_APPLICATION_KEY}
+			application_secret {$OVH_APPLICATION_SECRET}
+			consumer_key {$OVH_CONSUMER_KEY}
+		}
+		resolvers 1.1.1.1 9.9.9.9
+	}
+}
+
 twnl.codewalker.dev {
-  log
+	import dns01
+	log
 	reverse_proxy towonel-hub:8443
 }
 
 hyperdrive-doco-cd.codewalker.dev {
+	import dns01
 	reverse_proxy doco-cd:8880
 }
 
 hyperdrive-gatus.codewalker.dev {
+	import dns01
 	reverse_proxy gatus:8080
 }
 
 hyperdrive-metrics.codewalker.dev {
+	import dns01
 	route {
 		# Defense in depth: only the home egress IP, then Basic Auth (#1270).
 		@outside not remote_ip {$HOME_IP}
