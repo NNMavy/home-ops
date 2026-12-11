@@ -295,6 +295,31 @@ spec:
           mcpAuthorization:
             rules:
             - allow: apiKey.client == "hermes"
+      - name: mcp-grafana
+        gateways:
+        - mcp
+        matches:
+        - path:
+            pathPrefix: /mcp/grafana
+        backends:
+        - mcp:
+            targets:
+            - name: grafana
+              mcp:
+                host: http://grafana-mcp.observability.svc.cluster.local:8000/mcp
+        policies:
+          urlRewrite:
+            path:
+              prefix: /mcp
+          apiKey:
+            mode: strict
+            keys:
+            - key: ${HERMES_API_KEY}
+              metadata:
+                client: hermes
+          mcpAuthorization:
+            rules:
+            - allow: apiKey.client == "hermes"
       - name: mcp-kubectl
         gateways:
         - mcp
