@@ -54,6 +54,33 @@ spec:
               - ports:
                   - port: "8080"
                     protocol: TCP
+          - # Prometheus query API (read-only paths only; admin API disabled)
+            toEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: observability
+                  app.kubernetes.io/name: prometheus
+            toPorts:
+              - ports:
+                  - port: "9090"
+                    protocol: TCP
+                rules:
+                  http:
+                    - method: "GET|POST"
+                      path: "/api/v1/(query|query_range|query_exemplars|series|labels|label/[^/]+/values|targets|targets/metadata|rules|alerts|metadata|format_query|status/(buildinfo|config|flags|runtimeinfo|tsdb|walreplay))(\\?.*)?"
+          - # VictoriaLogs query API (/select only; /insert blocked)
+            toEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: observability
+                  app.kubernetes.io/name: victoria-logs-single
+                  app: server
+            toPorts:
+              - ports:
+                  - port: "9428"
+                    protocol: TCP
+                rules:
+                  http:
+                    - method: "GET|POST"
+                      path: "/select/.*"
           - # authentik over HTTPS hairpin to envoy-external
             toEndpoints:
               - matchLabels:
