@@ -96,13 +96,28 @@ twnl.codewalker.dev {
 hyperdrive-doco-cd.codewalker.dev {
 	import dns01
 	import access_log
-	reverse_proxy doco-cd:8880
+	# Home IP only; Doco-CD polls, its webhook is not used externally (#1306).
+	route {
+		@outside not remote_ip {$HOME_IP}
+		abort @outside
+		reverse_proxy doco-cd:8880
+	}
 }
 
 hyperdrive-gatus.codewalker.dev {
 	import dns01
 	import access_log
-	reverse_proxy gatus:8080
+	# Home IP only, except the token-protected heartbeat push from the cluster:
+	# a backup-ISP failover must not page "heartbeat missing" (#1306).
+	route {
+		@heartbeat path /api/v1/endpoints/*/external
+		handle @heartbeat {
+			reverse_proxy gatus:8080
+		}
+		@outside not remote_ip {$HOME_IP}
+		abort @outside
+		reverse_proxy gatus:8080
+	}
 }
 
 hyperdrive-metrics.codewalker.dev {
