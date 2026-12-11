@@ -11,3 +11,18 @@ endpoints:
       - "[CONNECTED] == true"
     alerts:
       - type: ntfy
+  - name: hyperdrive | public app
+    group: vps
+    url: https://status.codewalker.dev
+    interval: 2m
+    client:
+      # Public resolver: internal DNS points at envoy-external and would bypass Hyperdrive.
+      dns-resolver: tcp://9.9.9.9:53
+    ui:
+      hide-url: true
+      hide-hostname: true
+    conditions:
+      - "[STATUS] == 200"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
+    alerts:
+      - type: ntfy
