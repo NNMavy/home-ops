@@ -388,36 +388,122 @@
             group: root
             mode: "0755"
 
-        - name: geo-block | Render update script
-          ansible.builtin.template:
-            src: update-country-blocks.sh.j2
-            dest: /opt/geo-block/update-country-blocks.sh
+        - name: geo-block | Create node_exporter textfile directory
+          ansible.builtin.file:
+            path: /var/lib/node_exporter/textfile
+            state: directory
             owner: root
             group: root
             mode: "0755"
 
-        - name: geo-block | Run initial block update
-          ansible.builtin.shell:
-            cmd: /opt/geo-block/update-country-blocks.sh "{{ blocked_countries | join(' ') }}"
-            creates: /opt/geo-block/zones
+        - name: geo-block | Check for the old ipset script
+          ansible.builtin.find:
+            paths: /opt/geo-block
+            patterns: "update-*.sh"
+            recurse: false
+          register: geo_old_script
 
-        - name: geo-block | Create weekly cron job
+        - name: geo-block | Remove old cron entries
           ansible.builtin.cron:
-            name: "GeoIP country block weekly refresh"
-            minute: "0"
-            hour: "3"
-            day: "*"
-            month: "*"
-            weekday: "0"
-            job: "/opt/geo-block/update-country-blocks.sh {{ blocked_countries | join(' ') }} >> /var/log/geo-block.log 2>&1"
-            state: present
+            name: "{{ item }}"
+            state: absent
+          loop:
+            - GeoIP country block weekly refresh
+            - GeoIP country block restore on reboot
 
-        - name: geo-block | Create reboot cron job
-          ansible.builtin.cron:
-            name: "GeoIP country block restore on reboot"
-            special_time: reboot
-            job: "/opt/geo-block/update-country-blocks.sh {{ blocked_countries | join(' ') }} >> /var/log/geo-block.log 2>&1"
-            state: present
+        - name: geo-block | Remove old iptables jumps to GEO_BLOCK_CHAIN
+          ansible.builtin.shell: |
+            while iptables -D {{ item }} -j GEO_BLOCK_CHAIN 2>/dev/null; do echo removed; done
+          register: geo_jump_removal
+          changed_when: "'removed' in geo_jump_removal.stdout"
+          failed_when: false
+          loop:
+            - INPUT
+            - FORWARD
+            - DOCKER-USER
+
+        - name: geo-block | Remove old GEO_BLOCK_CHAIN
+          ansible.builtin.shell: |
+            iptables -L GEO_BLOCK_CHAIN -n >/dev/null 2>&1 || exit 0
+            iptables -F GEO_BLOCK_CHAIN && iptables -X GEO_BLOCK_CHAIN && echo removed
+          register: geo_chain_removal
+          changed_when: "'removed' in geo_chain_removal.stdout"
+          failed_when: false
+
+        - name: geo-block | Remove old ipset
+          ansible.builtin.shell: |
+            ipset list -n countries-blocked >/dev/null 2>&1 || exit 0
+            ipset destroy countries-blocked && echo removed
+          register: geo_ipset_removal
+          changed_when: "'removed' in geo_ipset_removal.stdout"
+          failed_when: false
+
+        # The old zones/ru.zone is likely truncated, so it is dropped once, together with the old script.
+        - name: geo-block | Remove old script and its zone cache
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop: "{{ (geo_old_script.files | map(attribute='path') | list) + ['/opt/geo-block/zones'] }}"
+          when: geo_old_script.matched > 0
+
+        - name: geo-block | Render CrowdSec import script
+          ansible.builtin.template:
+            src: crowdsec-geo-import.sh.j2
+            dest: /opt/geo-block/crowdsec-geo-import.sh
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: geo-block | Install import service
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/crowdsec-geo-import.service
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              [Unit]
+              Description=Import country blocks as CrowdSec decisions
+              After=docker.service network-online.target
+              Requires=docker.service
+              Wants=network-online.target
+
+              [Service]
+              Type=oneshot
+              ExecStart=/opt/geo-block/crowdsec-geo-import.sh
+          notify: Reload systemd daemon
+
+        - name: geo-block | Install import timer
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/crowdsec-geo-import.timer
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              [Unit]
+              Description=Weekly CrowdSec country block import
+
+              [Timer]
+              OnCalendar=Sun 03:00
+              Persistent=true
+
+              [Install]
+              WantedBy=timers.target
+          notify: Reload systemd daemon
+
+        - name: geo-block | Reload systemd now
+          ansible.builtin.systemd:
+            daemon_reload: true
+
+        - name: geo-block | Enable timer
+          ansible.builtin.systemd:
+            name: crowdsec-geo-import.timer
+            enabled: true
+            state: started
+
+        - name: geo-block | Run import once (until a zone cache exists)
+          ansible.builtin.command:
+            cmd: /opt/geo-block/crowdsec-geo-import.sh
+            creates: /opt/geo-block/zones/ru.zone
 
   handlers:
     - name: Reload systemd daemon
