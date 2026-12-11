@@ -68,6 +68,22 @@
       vars:
         dococd_config_dir: /opt/doco-cd
       block:
+        # Bootstrap only: once doco-cd manages itself (SELF_UPDATE_ENABLED, stack doco-cd in
+        # docker/leia/.doco-cd.yaml) its container carries cd.doco.* labels. Then ansible
+        # leaves the container alone so a re-run never fights a self-update or handover.
+        - name: doco-cd | Check for a self-managed instance
+          community.docker.docker_host_info:
+            containers: true
+            containers_filters:
+              label:
+                - com.docker.compose.project=doco-cd
+                - cd.doco.metadata.manager
+          register: dococd_self_managed
+
+        - name: doco-cd | Set bootstrap fact
+          ansible.builtin.set_fact:
+            dococd_bootstrap: "{{ dococd_self_managed.containers | length == 0 }}"
+
         - name: doco-cd | Create directory
           ansible.builtin.file:
             path: "{{ dococd_config_dir }}"
@@ -84,6 +100,7 @@
             group: ubuntu
             mode: "0644"
           register: compose_file
+          when: dococd_bootstrap
 
         - name: doco-cd | Create secrets
           ansible.builtin.copy:
@@ -103,6 +120,13 @@
             - name: webhook_secret
               content: "{{ doco_webhook_secret }}"
 
+        # Declared external in the compose file so self-updates never recreate it.
+        - name: doco-cd | Create data volume
+          community.docker.docker_volume:
+            name: doco-cd_data
+            state: present
+          when: dococd_bootstrap
+
         - name: doco-cd | Run docker-compose
           community.docker.docker_compose_v2:
             project_src: "{{ dococd_config_dir }}"
@@ -112,16 +136,17 @@
             # File-backed secrets are bind-mounted; replace the container when they change.
             recreate: "{{ 'always' if doco_secrets.changed else 'auto' }}"
             state: present
-          when: not ansible_check_mode
+            # No fixed container name any more: let compose wait for the healthcheck.
+            wait: true
+            wait_timeout: 300
+          when: dococd_bootstrap and not ansible_check_mode
 
-        - name: doco-cd | Wait for healthy
-          community.docker.docker_container_info:
-            name: doco-cd
-          register: dococd_info
-          until: dococd_info.container.State.Health.Status == "healthy"
-          retries: 30
-          delay: 10
-          when: not ansible_check_mode
+        - name: doco-cd | Self-managed, container left alone
+          ansible.builtin.debug:
+            msg: >-
+              doco-cd manages itself on this host; skipped compose up. Changed secret
+              files only take effect after doco-cd's container is recreated.
+          when: not dococd_bootstrap
 
   handlers:
     - name: Reload systemd daemon
