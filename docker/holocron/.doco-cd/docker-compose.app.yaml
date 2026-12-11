@@ -1,5 +1,9 @@
 ---
-# This file is not managed by doco-cd because it can't manage itself
+# doco-cd's own stack. Ansible (ansible/holocron/playbook.yaml) starts it once on a
+# fresh host; after that doco-cd deploys and updates itself from this file (stack
+# `doco-cd` in docker/holocron/.doco-cd.yaml, https://doco.cd/latest/Advanced/Self-Updating/).
+# No container_name and no published ports: both rule out the zero-downtime scale_out strategy.
+name: doco-cd
 
 secrets:
   1pw_token:
@@ -10,7 +14,6 @@ secrets:
     file: /home/truenas_admin/.config/doco-cd/webhook_secret
 services:
   app:
-    container_name: doco-cd
     environment:
       API_KEYS_FILE: /run/secrets/api_secret
       DEPLOY_CONFIG_BASE_DIR: ./docker/holocron/
@@ -22,6 +25,7 @@ services:
           interval: 3600
       SECRET_PROVIDER: 1password
       SECRET_PROVIDER_ACCESS_TOKEN_FILE: /run/secrets/1pw_token
+      SELF_UPDATE_ENABLED: "true"
       TZ: Europe/Amsterdam
       WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
     healthcheck:
@@ -34,8 +38,6 @@ services:
       timeout: 5s
       retries: 3
     image: ghcr.io/kimdre/doco-cd:0.140.1@sha256:86ef44617bb1280930a6a1edf6e74ac8f73139a5485151a30cabd94ab7fe4bb2
-    ports:
-      - 8880:8880
     restart: unless-stopped
     secrets:
       - 1pw_token
@@ -50,7 +52,11 @@ services:
       - "traefik.http.routers.doco-cd.rule=Host(`holocron-doco-cd.codewalker.dev`)"
       - "traefik.http.routers.doco-cd.entrypoints=websecure"
 volumes:
-  data: {}
+  data:
+    # The running instance's volume (project doco-cd). External so a self-update never
+    # recreates it; ansible creates it when bootstrapping a fresh host.
+    external: true
+    name: doco-cd_data
 networks:
   default:
     name: apps

@@ -12,3 +12,12 @@ force_recreate: false
 reconciliation:
   enabled: true
   interval: 3600
+---
+# doco-cd's own stack (self-update, SELF_UPDATE_ENABLED in the compose file).
+# name and the service name (app) must equal the compose project/service labels of
+# the running container (project doco-cd), otherwise a second doco-cd is started.
+# .doco-cd/ is not auto-discovered: docker-compose.app.yaml is not a default compose file name.
+name: doco-cd
+working_dir: ./docker/deflector/.doco-cd
+compose_files:
+  - docker-compose.app.yaml
