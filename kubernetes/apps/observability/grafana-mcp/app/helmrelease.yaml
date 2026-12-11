@@ -30,6 +30,9 @@ spec:
             - streamable-http
             - --disable-write
             - --disable-dsquery
+            - --disable-admin
+            - --disable-rendering
+            - --prometheus-guardrail-mode=enforce
             - --allowed-hosts=localhost:8000,127.0.0.1:8000,grafana-mcp.observability.svc.cluster.local:8000,grafana-mcp.observability.svc.cluster.local,grafana-mcp.observability:8000,grafana-mcp:8000
             env:
               GRAFANA_SERVICE_ACCOUNT_TOKEN_FILE:
