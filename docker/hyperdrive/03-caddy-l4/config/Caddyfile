@@ -2,11 +2,13 @@
 	email {$CADDY_ACME_EMAIL}
 	http_port 8080
 	https_port 8443
-	metrics
+	metrics {
+		per_host
+	}
 
 	layer4 {
 		:443 {
-      matching_timeout 15s
+			matching_timeout 15s
 			@local tls sni {$VPS_LOCAL_HOSTS}
 			route @local {
 				proxy {
@@ -57,20 +59,70 @@
 	}
 }
 
+# DNS-01 for every site: ACME validators never connect to the VPS, so the
+# CrowdSec custom/gafam-asn ban on AWS ranges cannot break renewals (#1306
+# decision 1).
+(dns01) {
+	tls {
+		dns ovh {
+			endpoint {$OVH_ENDPOINT}
+			application_key {$OVH_APPLICATION_KEY}
+			application_secret {$OVH_APPLICATION_SECRET}
+			consumer_key {$OVH_CONSUMER_KEY}
+		}
+		resolvers 1.1.1.1 9.9.9.9
+	}
+}
+
+# JSON access log for every site, read by CrowdSec (host /var/log is mounted
+# read-only into the crowdsec container). Sites sit behind proxy_protocol, so
+# the logged client IP is the real one (#1306).
+(access_log) {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+		format json
+	}
+}
+
 twnl.codewalker.dev {
-  log
+	import dns01
+	import access_log
 	reverse_proxy towonel-hub:8443
 }
 
 hyperdrive-doco-cd.codewalker.dev {
-	reverse_proxy doco-cd:8880
+	import dns01
+	import access_log
+	# Home IP only; Doco-CD polls, its webhook is not used externally (#1306).
+	route {
+		@outside not remote_ip {$HOME_IP}
+		abort @outside
+		reverse_proxy doco-cd:8880
+	}
 }
 
 hyperdrive-gatus.codewalker.dev {
-	reverse_proxy gatus:8080
+	import dns01
+	import access_log
+	# Home IP only, except the token-protected heartbeat push from the cluster:
+	# a backup-ISP failover must not page "heartbeat missing" (#1306).
+	route {
+		@heartbeat path /api/v1/endpoints/*/external
+		handle @heartbeat {
+			reverse_proxy gatus:8080
+		}
+		@outside not remote_ip {$HOME_IP}
+		abort @outside
+		reverse_proxy gatus:8080
+	}
 }
 
 hyperdrive-metrics.codewalker.dev {
+	import dns01
+	import access_log
 	route {
 		# Defense in depth: only the home egress IP, then Basic Auth (#1270).
 		@outside not remote_ip {$HOME_IP}

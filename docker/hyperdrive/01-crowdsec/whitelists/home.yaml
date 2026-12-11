@@ -4,5 +4,7 @@ description: "Allow home IP"
 whitelist:
   reason: "home IP"
   ip:
-    # - "${HOME_IP}"
+    # The home IP is not listed here: env vars are not expanded in parser YAML.
+    # It is managed as the centralized allowlist "home" by the Ansible task
+    # "crowdsec | Allowlist home IP" (ansible/hyperdrive/playbook.yaml).
     - 127.0.0.1

@@ -3,14 +3,28 @@ name: caddy-l4
 
 services:
   caddy:
-    image: ghcr.io/bjw-s-labs/caddy-l4:2.11.9
+    image: caddy-l4-ovh:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    pull_policy: build
     container_name: caddy-l4
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     environment:
       CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL}
       HOME_IP: ${HOME_IP}
       METRICS_BASIC_AUTH_USERNAME: ${METRICS_BASIC_AUTH_USERNAME}
       METRICS_BASIC_AUTH_HASH: ${METRICS_BASIC_AUTH_HASH}
+      OVH_ENDPOINT: ovh-eu
+      OVH_APPLICATION_KEY: ${OVH_DNS_APPLICATION_KEY}
+      OVH_APPLICATION_SECRET: ${OVH_DNS_APPLICATION_SECRET}
+      OVH_CONSUMER_KEY: ${OVH_DNS_CONSUMER_KEY}
       VPS_LOCAL_HOSTS: >-
         twnl.codewalker.dev
         hyperdrive-doco-cd.codewalker.dev
@@ -22,6 +36,7 @@ services:
     volumes:
       - caddy-data:/data
       - caddy-config:/config
+      - /var/log/caddy:/var/log/caddy
     configs:
       - source: caddyfile
         target: /etc/caddy/Caddyfile

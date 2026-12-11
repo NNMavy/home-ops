@@ -4,17 +4,19 @@ name: crowdsec
 services:
   crowdsec:
     # renovate: datasource=docker depName=crowdsecurity/crowdsec
-    image: docker.io/crowdsecurity/crowdsec:v1.8.3
+    image: docker.io/crowdsecurity/crowdsec:v1.8.3-debian@sha256:311288f1ae7dd825de9cbcdd7c5ad2174b85c3caefc88d19202f693d74d6f5dc
     container_name: crowdsec
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
-      COLLECTIONS: "crowdsecurity/linux crowdsecurity/sshd crowdsecurity/iptables"
+      COLLECTIONS: "crowdsecurity/linux crowdsecurity/sshd crowdsecurity/iptables crowdsecurity/caddy crowdsecurity/base-http-scenarios crowdsecurity/http-cve"
       PARSERS: "crowdsecurity/geoip-enrich"
       GID: "1000"
-      HOME_IP: ${HOME_IP}
     volumes:
       - /var/log:/var/log:ro
       - /run/systemd/journal:/run/systemd/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
       - crowdsec-db:/var/lib/crowdsec/data
       - crowdsec-config:/etc/crowdsec
       - ./scenarios:/etc/crowdsec/scenarios/custom:ro
@@ -36,7 +38,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256M
+          memory: 512M
           cpus: "1.0"
     logging:
       driver: json-file

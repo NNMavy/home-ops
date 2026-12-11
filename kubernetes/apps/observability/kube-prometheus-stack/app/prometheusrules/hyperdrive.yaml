@@ -17,7 +17,8 @@ spec:
             description: >-
               Shared scrape path down, not necessarily the VPS. Check Gatus `hyperdrive | ping`,
               the `hyperdrive-https` probes and `hyperdrive | public app`. If those are green,
-              suspect Caddy, DNS, TLS, the allowlist or the credentials.
+              suspect Caddy, DNS, TLS, the allowlist or the credentials. It also fires when home is
+              on the backup ISP: the metrics path is allowed from the home IP only.
           expr: |
             (sum(up{host="hyperdrive"}) or vector(0)) == 0
           for: 5m
@@ -140,3 +141,148 @@ spec:
           for: 30m
           labels:
             severity: warning
+        - alert: CrowdSecDetectionDead
+          annotations:
+            summary: CrowdSec on Hyperdrive has parsed no log lines in 24h
+            description: >-
+              cs_parser_hits_ok_total is flat or missing while the crowdsec exporter is up, so no
+              scenario can trigger. Check the acquisition config and that the Caddy and SSH logs are
+              mounted and readable (`cscli metrics show acquisition` in the crowdsec container).
+          expr: |
+            (sum(increase(cs_parser_hits_ok_total{host="hyperdrive"}[24h])) or vector(0)) == 0
+            and on()
+            up{host="hyperdrive",job="crowdsec"} == 1
+          for: 1h
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: CrowdSecLocalBan
+          annotations:
+            summary: CrowdSec on Hyperdrive has active local bans ({{ $labels.reason }})
+            description: >-
+              {{ $value }} decisions from the local engine with reason {{ $labels.reason }}. List
+              them with `cscli decisions list --origin crowdsec` in the crowdsec container.
+          expr: |
+            sum by (reason) (cs_active_decisions{host="hyperdrive",origin="crowdsec"}) > 0
+          for: 0m
+          labels:
+            host: hyperdrive
+            severity: info
+        - alert: CrowdSecCapiStale
+          annotations:
+            summary: CrowdSec on Hyperdrive has not pulled the community blocklist in 2h
+            description: >-
+              The last CAPI pull was {{ $value | humanizeDuration }} ago. Check
+              `cscli capi status` and egress from the crowdsec container.
+          expr: |
+            (time() - cs_capi_last_pull_timestamp{host="hyperdrive"}) > 7200
+            and
+            cs_capi_last_pull_timestamp{host="hyperdrive"} > 0
+          for: 1h
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: CrowdSecGeoBlockMissing
+          annotations:
+            summary: No geo-block decisions are loaded in CrowdSec on Hyperdrive
+            description: >-
+              The geo-block import has no active decisions with reason geo-block, so the country
+              blocks are not enforced. Check the geo-block import systemd timer and run
+              `cscli decisions list --origin cscli-import` on the host.
+          expr: |
+            absent(cs_active_decisions{host="hyperdrive",reason="geo-block"})
+            and on()
+            up{host="hyperdrive",job="crowdsec"} == 1
+          for: 2h
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: HyperdriveGeoBlockStale
+          annotations:
+            summary: The Hyperdrive geo-block lists are stale or incomplete
+            description: >-
+              Either the last successful geo-block import is older than 9 days (the timer runs
+              weekly) or some countries kept an old zone file after a failed download. Check the
+              geo-block import systemd unit with `journalctl` on the host.
+          expr: |
+            time() - node_geo_block_last_success_timestamp_seconds{host="hyperdrive"} > 9 * 86400
+            or
+            node_geo_block_stale_countries{host="hyperdrive"} > 0
+          for: 1d
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: TowonelRejectSpike
+          annotations:
+            summary: Towonel on Hyperdrive rejects {{ $value | humanize }} connections/s ({{ $labels.reason }})
+            description: >-
+              Sustained rejects before routing, usually internet scanners (no_sni, no_route). Only
+              act if CrowdSec shows no matching bans or a legitimate hostname is affected.
+          expr: |
+            sum by (reason) (rate(towonel_edge_connections_rejected_prepare_total{host="hyperdrive"}[15m])) > 0.5
+          for: 15m
+          labels:
+            host: hyperdrive
+            severity: info
+        - alert: TowonelHandshakeErrors
+          annotations:
+            summary: Towonel on Hyperdrive rejected sessions with handshake errors
+            description: >-
+              Agents failed the handshake in the last 15m. Check the towonel-hub logs and the agent
+              side for expired or mismatched tenant credentials.
+          expr: |
+            increase(towonel_edge_sessions_rejected_total{host="hyperdrive",reason="handshake_error"}[15m]) > 0
+          for: 0m
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: TowonelTenantCountChanged
+          annotations:
+            summary: The number of Towonel tenants with sessions on Hyperdrive changed
+            description: >-
+              Tenant series count differs from 1h ago. A tenant either lost all agents or an
+              unexpected tenant connected. Check the towonel-hub logs.
+          expr: |
+            count(towonel_edge_tenant_active_sessions{host="hyperdrive"})
+            != count(towonel_edge_tenant_active_sessions{host="hyperdrive"} offset 1h)
+          for: 0m
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: HyperdriveCaddyAuthFailures
+          annotations:
+            summary: Caddy on Hyperdrive answers {{ $value | humanize }} 401/403 per second for {{ $labels.exported_host }}
+            description: >-
+              Sustained auth failures for one hostname, likely credential stuffing or a broken
+              client. Check CrowdSec for bans and the Caddy access log for the source addresses.
+              The hostname label is exported_host (Caddy per_host, the scrape label stays host).
+          expr: |
+            sum by (exported_host) (rate(caddy_http_request_duration_seconds_count{host="hyperdrive",code=~"401|403"}[5m])) > 0.2
+          for: 10m
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: HyperdriveCaddyConfigReloadFailed
+          annotations:
+            summary: The last Caddy config reload on Hyperdrive failed
+            description: >-
+              Caddy keeps serving the previous config. Check the caddy container logs for the
+              validation error of the last Caddyfile change.
+          expr: |
+            caddy_config_last_reload_successful{host="hyperdrive"} == 0
+          for: 5m
+          labels:
+            host: hyperdrive
+            severity: critical
+        - alert: HyperdriveRebootRequired
+          annotations:
+            summary: Hyperdrive needs a reboot
+            description: >-
+              /var/run/reboot-required has existed for 24h (kernel or libc update). Reboot in a
+              quiet window and check that the containers come back.
+          expr: |
+            node_reboot_required{host="hyperdrive"} == 1
+          for: 24h
+          labels:
+            host: hyperdrive
+            severity: info
