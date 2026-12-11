@@ -22,6 +22,8 @@
         name: hyperdrive
 
     - name: Read secrets from 1Password
+      tags:
+        - always
       ansible.builtin.shell: "op read 'op://{{ item.key }}' < /dev/null"
       delegate_to: localhost
       become: false
@@ -42,6 +44,8 @@
       register: secrets_raw
 
     - name: Set secret facts
+      tags:
+        - always
       ansible.builtin.set_fact:
         doco_1pw_sa_token: "{{ secrets_raw.results[0].stdout }}"
         doco_api_secret: "{{ secrets_raw.results[1].stdout }}"
@@ -80,25 +84,41 @@
               PasswordAuthentication no
               MaxAuthTries 3
               LoginGraceTime 20
+              AllowUsers ubuntu
             owner: root
             group: root
             mode: "0644"
           notify: Restart ssh.socket
 
+    # SSH is reachable only from the static home IP. Run this block ONLY from the
+    # home connection (not the backup ISP), or the run locks you out of SSH.
+    # Lockout fallback: the provider console.
     - name: firewall
       tags:
         - firewall
       block:
+        - name: firewall | Allow SSH from the home IP only
+          community.general.ufw:
+            rule: allow
+            port: "{{ host_ssh_port }}"
+            proto: tcp
+            from_ip: "{{ home_ip }}"
+            comment: ssh-home-only
+
+        # Ordered after the home rule so a run from home never drops SSH.
+        - name: firewall | Remove old any-source SSH rule
+          community.general.ufw:
+            rule: allow
+            port: "{{ host_ssh_port }}"
+            proto: tcp
+            delete: true
+
         - name: firewall | Allow ports
           community.general.ufw:
             rule: allow
             port: "{{ item.port }}"
             proto: "{{ item.protocol | default('tcp') }}"
           loop:
-            - name: SSH
-              port: 22222
-            - name: Host SSH
-              port: "{{ host_ssh_port }}"
             - name: HTTP
               port: 80
             - name: HTTPS
@@ -122,6 +142,10 @@
           community.general.ufw:
             state: enabled
             policy: deny
+
+        - name: firewall | Log blocked traffic (feeds CrowdSec kernel acquisition)
+          community.general.ufw:
+            logging: low
 
     - name: docker
       tags:
