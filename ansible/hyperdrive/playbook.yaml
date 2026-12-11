@@ -34,6 +34,8 @@
           var: doco_webhook_secret
         - key: automation/crowdsec/api_token
           var: crowdsec_api_key
+        - key: automation/crowdsec/home_ip
+          var: home_ip
       check_mode: false
       changed_when: false
       no_log: true
@@ -45,6 +47,7 @@
         doco_api_secret: "{{ secrets_raw.results[1].stdout }}"
         doco_webhook_secret: "{{ secrets_raw.results[2].stdout }}"
         crowdsec_api_key: "{{ secrets_raw.results[3].stdout }}"
+        home_ip: "{{ secrets_raw.results[4].stdout }}"
       no_log: true
 
     - name: packages
@@ -261,6 +264,21 @@
               || docker exec crowdsec cscli capi register
           register: capi_reg
           changed_when: "'Successfully' in capi_reg.stdout"
+
+        - name: crowdsec | Allowlist home IP
+          ansible.builtin.shell: |
+            set -e
+            docker exec crowdsec cscli allowlists inspect home -o json >/dev/null 2>&1 \
+              || docker exec crowdsec cscli allowlists create home -d "Home IP (managed by Ansible)" >/dev/null
+            if docker exec crowdsec cscli allowlists inspect home -o json | jq -e --arg ip "{{ home_ip }}" '[.items[]? | .value] | index($ip)' >/dev/null; then
+              echo "ALREADY_PRESENT"
+            else
+              docker exec crowdsec cscli allowlists add home "{{ home_ip }}"
+              echo "ADDED"
+            fi
+          register: home_allowlist
+          changed_when: "'ADDED' in home_allowlist.stdout"
+          no_log: true
 
         - name: crowdsec | Ensure /etc/apt/keyrings exists
           ansible.builtin.file:
