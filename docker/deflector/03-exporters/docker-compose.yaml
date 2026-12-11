@@ -1,5 +1,37 @@
 ---
 services:
+  chrony-exporter:
+    command:
+      - --chrony.address=unix:///run/chrony/chronyd.sock
+      # chronyd runs as _chrony and must be able to reply to the exporter's root-owned socket
+      - --collector.chmod-socket
+      - --collector.sources
+      - --collector.authdata
+      - --collector.serverstats
+      - --no-collector.dns-lookups
+      - --web.listen-address=0.0.0.0:9123
+    container_name: chrony-exporter
+    image: quay.io/superq/chrony-exporter:v0.16.0@sha256:ca3516cbeb14c11940753bd4e29cc71f6ee8bed32597295dd2e2ac3825e8c97e
+    network_mode: host
+    ports:
+      - 9123:9123
+    restart: unless-stopped
+    # authdata is only answered over chronyd's unix socket, and /run/chrony is _chrony:_chrony 0750
+    user: '0:0'
+    healthcheck:
+      interval: 30s
+      retries: 3
+      start_period: 15s
+      test:
+        - CMD
+        - wget
+        - '--no-verbose'
+        - '--tries=1'
+        - '--spider'
+        - http://localhost:9123/metrics
+      timeout: 5s
+    volumes:
+      - /run/chrony:/run/chrony
   node-exporter:
     command:
       - --path.rootfs=/host/root

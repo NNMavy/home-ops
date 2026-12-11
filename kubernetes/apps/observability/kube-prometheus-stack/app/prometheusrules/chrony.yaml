@@ -1,0 +1,79 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: chrony-rules
+  labels:
+    prometheus: k8s
+    role: alert-rules
+spec:
+  groups:
+    - name: chrony.rules
+      rules:
+        - alert: ChronyExporterDown
+          annotations:
+            summary: chrony-exporter on {{$labels.instance}} is down or cannot reach chronyd, time sync is unmonitored
+          expr: |
+            up{job="chrony-exporter"} == 0 or chrony_up{job="chrony-exporter"} == 0
+          for: 10m
+          labels:
+            severity: warning
+        - alert: ChronyPrimarySourceNotSelected
+          annotations:
+            summary: chrony on {{$labels.instance}} is not synchronised to 192.168.100.1 (unreachable, rejected or missing)
+          expr: |
+            chrony_up{job="chrony-exporter"} == 1
+            unless on (instance)
+            chrony_sources_state_info{job="chrony-exporter", source_address="192.168.100.1", source_state="sync"} == 1
+          for: 15m
+          labels:
+            severity: warning
+        - alert: ChronyOrphanMode
+          annotations:
+            summary: chrony on {{$labels.instance}} is at stratum {{$value}}, every time source is lost and it is serving its own clock (orphan mode)
+          expr: |
+            chrony_tracking_stratum{job="chrony-exporter"} >= 10
+          for: 5m
+          labels:
+            severity: critical
+        - alert: ChronyNotSynchronised
+          annotations:
+            summary: chrony on {{$labels.instance}} is not synchronised to any source
+          expr: |
+            chrony_tracking_leap_status{job="chrony-exporter", leap_status="not synchronised"} == 1
+          for: 15m
+          labels:
+            severity: critical
+        - alert: ChronyNTSAuthenticationFailing
+          annotations:
+            summary: NTS for chrony source {{$labels.source_address}} on {{$labels.instance}} is failing (NAK, failed key exchange or no cookies)
+          expr: |
+            chrony_authdata_nak{job="chrony-exporter"} == 1
+            or chrony_authdata_ke_attempts{job="chrony-exporter"} > 0
+            or chrony_authdata_cookies{job="chrony-exporter"} == 0
+          for: 15m
+          labels:
+            severity: warning
+        - alert: ChronyNTSSourcesUnavailable
+          annotations:
+            summary: chrony on {{$labels.instance}} has no reachable NTS source, the ntspool.time.nl fallback is gone
+          expr: |
+            chrony_up{job="chrony-exporter"} == 1
+            unless on (instance)
+            (
+              chrony_sources_reachability_ratio{job="chrony-exporter"} > 0
+              and on (instance, source_address)
+              chrony_authdata_info{job="chrony-exporter", mode="nts"}
+            )
+          for: 30m
+          labels:
+            severity: warning
+        - alert: ChronyClockOffsetHigh
+          annotations:
+            summary: chrony on {{$labels.instance}} clock offset is {{$value | humanizeDuration}}, above 50ms
+          expr: |
+            abs(chrony_tracking_system_time_seconds{job="chrony-exporter"}) > 0.05
+          for: 5m
+          labels:
+            severity: warning
