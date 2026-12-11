@@ -30,6 +30,7 @@ services:
     volumes:
       - caddy-data:/data
       - caddy-config:/config
+      - /var/log/caddy:/var/log/caddy
     configs:
       - source: caddyfile
         target: /etc/caddy/Caddyfile

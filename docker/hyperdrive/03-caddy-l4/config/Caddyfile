@@ -2,7 +2,9 @@
 	email {$CADDY_ACME_EMAIL}
 	http_port 8080
 	https_port 8443
-	metrics
+	metrics {
+		per_host
+	}
 
 	layer4 {
 		:443 {
@@ -72,24 +74,40 @@
 	}
 }
 
+# JSON access log for every site, read by CrowdSec (host /var/log is mounted
+# read-only into the crowdsec container). Sites sit behind proxy_protocol, so
+# the logged client IP is the real one (#1306).
+(access_log) {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+		format json
+	}
+}
+
 twnl.codewalker.dev {
 	import dns01
-	log
+	import access_log
 	reverse_proxy towonel-hub:8443
 }
 
 hyperdrive-doco-cd.codewalker.dev {
 	import dns01
+	import access_log
 	reverse_proxy doco-cd:8880
 }
 
 hyperdrive-gatus.codewalker.dev {
 	import dns01
+	import access_log
 	reverse_proxy gatus:8080
 }
 
 hyperdrive-metrics.codewalker.dev {
 	import dns01
+	import access_log
 	route {
 		# Defense in depth: only the home egress IP, then Basic Auth (#1270).
 		@outside not remote_ip {$HOME_IP}
