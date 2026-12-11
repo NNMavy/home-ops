@@ -117,3 +117,32 @@ spec:
   instanceSelector:
     matchLabels:
       dashboards: grafana
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanafolder_v1beta1.json
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata:
+  name: hyperdrive
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  title: Hyperdrive
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanadashboard_v1beta1.json
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: hyperdrive
+spec:
+  allowCrossNamespaceImport: true
+  configMapRef:
+    key: hyperdrive.json
+    name: hyperdrive-dashboards
+  datasources:
+    - datasourceName: prometheus
+      inputName: DS_PROMETHEUS
+  folderRef: hyperdrive
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana

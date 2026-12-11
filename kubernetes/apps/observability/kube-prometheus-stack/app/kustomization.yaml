@@ -15,5 +15,8 @@ configMapGenerator:
   - name: chrony-dashboards
     files:
       - ./resources/chrony.json
+  - name: hyperdrive-dashboards
+    files:
+      - ./resources/hyperdrive.json
 generatorOptions:
   disableNameSuffixHash: true
