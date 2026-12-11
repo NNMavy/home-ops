@@ -64,18 +64,19 @@ spec:
                   - port: "9090"
                     protocol: TCP
                 rules:
-                  # One short regex per rule: Envoy rejects RE2 programs over size 100
+                  # One short regex per rule: Envoy rejects RE2 programs over size 100.
+                  # Cilium matches the path including the query string, hence the (\?.*)? suffix.
                   http:
                     - method: "GET|POST"
-                      path: "/api/v1/(query|query_range|query_exemplars|format_query)"
+                      path: "/api/v1/(query|query_range|query_exemplars|format_query)(\\?.*)?"
                     - method: "GET|POST"
-                      path: "/api/v1/(series|labels|metadata|rules|alerts)"
+                      path: "/api/v1/(series|labels|metadata|rules|alerts)(\\?.*)?"
                     - method: "GET"
-                      path: "/api/v1/label/[^/]+/values"
+                      path: "/api/v1/label/[^/]+/values(\\?.*)?"
                     - method: "GET"
-                      path: "/api/v1/targets(/metadata)?"
+                      path: "/api/v1/targets(/metadata)?(\\?.*)?"
                     - method: "GET"
-                      path: "/api/v1/status/(buildinfo|config|flags|runtimeinfo|tsdb|walreplay)"
+                      path: "/api/v1/status/(buildinfo|config|flags|runtimeinfo|tsdb|walreplay)(\\?.*)?"
           - # VictoriaLogs query API (/select only; /insert blocked)
             toEndpoints:
               - matchLabels:
