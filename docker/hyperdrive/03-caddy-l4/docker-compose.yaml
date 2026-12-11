@@ -10,6 +10,12 @@ services:
     pull_policy: build
     container_name: caddy-l4
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     environment:
       CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL}
       HOME_IP: ${HOME_IP}
