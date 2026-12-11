@@ -1,0 +1,60 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/scrapeconfig_v1alpha1.json
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: mirror-head-forgejo
+spec:
+  scrapeInterval: 5m
+  metricsPath: /probe
+  params:
+    module:
+      - forgejo_branch
+  staticConfigs:
+    - targets:
+        - https://git.codewalker.dev/api/v1/repos/starforge/home-ops/branches/main
+      labels:
+        source: forgejo
+  relabelings:
+    - action: replace
+      sourceLabels: [__address__]
+      targetLabel: __param_target
+    - action: replace
+      sourceLabels: [__param_target]
+      targetLabel: instance
+    - action: replace
+      targetLabel: __address__
+      replacement: json-exporter.observability.svc.cluster.local:7979
+    - action: replace
+      targetLabel: job
+      replacement: mirror-head
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/scrapeconfig_v1alpha1.json
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: mirror-head-github
+spec:
+  scrapeInterval: 5m
+  metricsPath: /probe
+  params:
+    module:
+      - github_branch
+  staticConfigs:
+    - targets:
+        - https://api.github.com/repos/NNMavy/home-ops/branches/main
+      labels:
+        source: github
+  relabelings:
+    - action: replace
+      sourceLabels: [__address__]
+      targetLabel: __param_target
+    - action: replace
+      sourceLabels: [__param_target]
+      targetLabel: instance
+    - action: replace
+      targetLabel: __address__
+      replacement: json-exporter.observability.svc.cluster.local:7979
+    - action: replace
+      targetLabel: job
+      replacement: mirror-head
