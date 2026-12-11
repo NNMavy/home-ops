@@ -13,3 +13,7 @@ iptables_chains:
   - INPUT
   - FORWARD
   - DOCKER-USER
+prometheus:
+  enabled: true
+  listen_addr: {{ edge_gateway }}
+  listen_port: 60601

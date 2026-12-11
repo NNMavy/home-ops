@@ -12,6 +12,8 @@ external_secrets:
   TOWONEL_INVITE_HASH_KEY: op://automation/towonel-tunnel/invite_hash_key
   VPS_IP: op://automation/towonel-tunnel/ip
   HOME_IP: op://automation/crowdsec/home_ip
+  METRICS_BASIC_AUTH_USERNAME: op://automation/hyperdrive-metrics/username
+  METRICS_BASIC_AUTH_HASH: op://automation/hyperdrive-metrics/password_hash
 force_recreate: false
 reconciliation:
   enabled: true

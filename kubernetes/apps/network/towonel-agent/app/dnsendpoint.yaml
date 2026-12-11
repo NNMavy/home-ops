@@ -20,6 +20,10 @@ spec:
       recordType: A
       targets:
         - *vps_ip
+    - dnsName: hyperdrive-metrics.codewalker.dev
+      recordType: A
+      targets:
+        - *vps_ip
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/externaldns.k8s.io/dnsendpoint_v1alpha1.json
 apiVersion: externaldns.k8s.io/v1alpha1

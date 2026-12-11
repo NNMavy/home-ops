@@ -8,10 +8,14 @@ services:
     restart: unless-stopped
     environment:
       CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL}
+      HOME_IP: ${HOME_IP}
+      METRICS_BASIC_AUTH_USERNAME: ${METRICS_BASIC_AUTH_USERNAME}
+      METRICS_BASIC_AUTH_HASH: ${METRICS_BASIC_AUTH_HASH}
       VPS_LOCAL_HOSTS: >-
         twnl.codewalker.dev
         hyperdrive-doco-cd.codewalker.dev
         hyperdrive-gatus.codewalker.dev
+        hyperdrive-metrics.codewalker.dev
     ports:
       - 80:80
       - 443:443

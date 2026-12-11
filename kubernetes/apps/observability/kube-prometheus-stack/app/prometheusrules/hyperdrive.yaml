@@ -1,0 +1,142 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: hyperdrive-rules
+  labels:
+    prometheus: k8s
+    role: alert-rules
+spec:
+  groups:
+    - name: hyperdrive.rules
+      rules:
+        - alert: HyperdriveMetricsUnavailable
+          annotations:
+            summary: No Hyperdrive metrics target is being scraped
+            description: >-
+              Shared scrape path down, not necessarily the VPS. Check Gatus `hyperdrive | ping`,
+              the `hyperdrive-https` probes and `hyperdrive | public app`. If those are green,
+              suspect Caddy, DNS, TLS, the allowlist or the credentials.
+          expr: |
+            (sum(up{host="hyperdrive"}) or vector(0)) == 0
+          for: 5m
+          labels:
+            host: hyperdrive
+            severity: critical
+        - alert: HyperdriveExporterDown
+          annotations:
+            summary: Hyperdrive exporter {{ $labels.job }} is not being scraped
+            description: >-
+              Only this job is down while others on the host may still answer, so the shared scrape
+              path can be fine. Check the container or service behind job {{ $labels.job }} and its
+              route in the hyperdrive-metrics Caddy block.
+          expr: |
+            up{host="hyperdrive"} == 0
+          for: 10m
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: HyperdriveCaddyHigh5xxRate
+          annotations:
+            summary: Caddy on Hyperdrive answers more than 5% of requests with 5xx
+            description: >-
+              5xx ratio over 5m is {{ $value | humanizePercentage }} with more than 0.1 req/s.
+              Check the upstream behind the failing hostname (towonel-hub, Gatus, a tunnelled app).
+          expr: |
+            (
+              sum(rate(caddy_http_request_duration_seconds_count{host="hyperdrive",code=~"5.."}[5m]))
+              /
+              sum(rate(caddy_http_request_duration_seconds_count{host="hyperdrive"}[5m]))
+            ) > 0.05
+            and
+            sum(rate(caddy_http_request_duration_seconds_count{host="hyperdrive"}[5m])) > 0.1
+          for: 10m
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: CrowdSecFirewallBouncerNotPolling
+          annotations:
+            summary: The Hyperdrive firewall bouncer has not polled CrowdSec LAPI
+            description: >-
+              LAPI healthy does not mean enforcement. Check
+              `systemctl status crowdsec-firewall-bouncer` on the host.
+          expr: |
+            (sum(rate(cs_lapi_bouncer_requests_total{host="hyperdrive",bouncer="firewall"}[10m])) or vector(0)) == 0
+            and on()
+            up{job="crowdsec",host="hyperdrive"} == 1
+          for: 15m
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: DocoCdPollErrors
+          annotations:
+            summary: Doco-CD on Hyperdrive failed more than one poll in 3h
+            description: >-
+              If HomeOpsGithubMirrorLag is firing too, the mirror is stale, not Doco-CD.
+              Otherwise check the doco-cd logs for the failing repository.
+          expr: |
+            increase(doco_cd_poll_errors_total{host="hyperdrive"}[3h]) > 1
+          for: 0m
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: DocoCdPollsStale
+          annotations:
+            summary: Doco-CD on Hyperdrive has not completed a poll in 3h
+            description: >-
+              The poll interval is 3600s. If HomeOpsGithubMirrorLag is firing too, the mirror is
+              stale, not Doco-CD. Otherwise check that doco-cd is running and polling.
+          expr: |
+            sum(increase(doco_cd_polls_total{host="hyperdrive"}[3h])) == 0
+          for: 30m
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: DocoCdDeploymentErrors
+          annotations:
+            summary: Doco-CD on Hyperdrive reported deployment errors in the last 2h
+            description: >-
+              If HomeOpsGithubMirrorLag is firing too, the mirror is stale, not Doco-CD.
+              Otherwise check the doco-cd logs for the failing deployment.
+          expr: |
+            increase(doco_cd_deployment_errors_total{host="hyperdrive"}[2h]) > 0
+          for: 0m
+          labels:
+            host: hyperdrive
+            severity: warning
+        - alert: HyperdriveTLSCertExpiringSoon
+          annotations:
+            summary: TLS certificate for {{ $labels.instance }} expires in less than 14 days
+            description: >-
+              Probe job hyperdrive-https sees the public certificate close to expiry. Check Caddy
+              ACME renewal logs on Hyperdrive and DNS/port 80/443 reachability.
+          expr: |
+            probe_ssl_earliest_cert_expiry{job="hyperdrive-https"} - time() < 14 * 86400
+          for: 1h
+          labels:
+            severity: warning
+        - alert: HomeOpsGithubMirrorLag
+          annotations:
+            summary: The GitHub mirror of home-ops main differs from Forgejo
+            description: >-
+              Forgejo and GitHub report different main head SHAs. Hyperdrive Doco-CD polls the
+              GitHub mirror, so it deploys stale code until the push mirror catches up.
+          expr: |
+            count(count by (sha) (home_ops_main_head_info{job="mirror-head"})) > 1
+          for: 2h
+          labels:
+            severity: warning
+        - alert: HomeOpsMirrorHeadMissing
+          annotations:
+            summary: Fewer than two home-ops main head sources are reporting
+            description: >-
+              The mirror-head json-exporter lacks the Forgejo or GitHub head, so mirror lag cannot
+              be judged. Check the mirror-head-forgejo and mirror-head-github scrapes.
+          expr: |
+            count(home_ops_main_head_info{job="mirror-head"}) < 2
+            or
+            absent(home_ops_main_head_info{job="mirror-head"})
+          for: 30m
+          labels:
+            severity: warning

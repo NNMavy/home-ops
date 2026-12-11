@@ -31,3 +31,19 @@ spec:
     staticConfig:
       static:
         - holocron.codewalker.dev:2049
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/probe_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: hyperdrive-https
+spec:
+  jobName: hyperdrive-https
+  module: http_2xx
+  prober:
+    url: blackbox-exporter.observability.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - https://twnl.codewalker.dev/v1/health
+        - https://hyperdrive-gatus.codewalker.dev/health

@@ -7,6 +7,8 @@
     ansible_user: ubuntu
     ansible_python_interpreter: auto_silent
     host_ssh_port: 22222
+    edge_subnet: 172.18.0.0/16
+    edge_gateway: 172.18.0.1
     ansible_port: 22222
 
   tasks:
@@ -102,6 +104,17 @@
               port: 51820
               protocol: udp
 
+        - name: firewall | Allow metrics scrapes from the edge network
+          community.general.ufw:
+            rule: allow
+            from_ip: "{{ edge_subnet }}"
+            to_ip: "{{ edge_gateway }}"
+            to_port: "{{ item }}"
+            proto: tcp
+          loop:
+            - "9100"   # node-exporter
+            - "60601"  # crowdsec-firewall-bouncer prometheus
+
         - name: firewall | Enable UFW
           community.general.ufw:
             state: enabled
@@ -111,10 +124,14 @@
       tags:
         - docker
       block:
+        # Must match the live network (docker network inspect edge); a mismatch makes Ansible recreate it. node-exporter and the firewall bouncer bind to edge_gateway.
         - name: docker | Create edge docker network
           community.docker.docker_network:
             name: edge
             driver: bridge
+            ipam_config:
+              - subnet: "{{ edge_subnet }}"
+                gateway: "{{ edge_gateway }}"
             state: present
 
     - name: towonel
@@ -278,6 +295,26 @@
             mode: "0600"
           notify: Restart crowdsec-firewall-bouncer
 
+        - name: crowdsec | Create bouncer systemd drop-in dir
+          ansible.builtin.file:
+            path: /etc/systemd/system/crowdsec-firewall-bouncer.service.d
+            state: directory
+            mode: "0755"
+
+        - name: crowdsec | Start bouncer after Docker (binds to the edge gateway IP)
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/crowdsec-firewall-bouncer.service.d/10-after-docker.conf
+            mode: "0644"
+            content: |
+              [Unit]
+              After=docker.service
+              Wants=docker.service
+
+              [Service]
+              Restart=on-failure
+              RestartSec=10s
+          notify: Restart crowdsec-firewall-bouncer
+
         - name: crowdsec | Enable + start bouncer
           ansible.builtin.systemd:
             name: crowdsec-firewall-bouncer
@@ -351,6 +388,7 @@
         state: restarted
 
     - name: Restart crowdsec-firewall-bouncer
-      ansible.builtin.service:
+      ansible.builtin.systemd_service:
         name: crowdsec-firewall-bouncer
         state: restarted
+        daemon_reload: true

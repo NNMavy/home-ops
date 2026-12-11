@@ -12,6 +12,7 @@ resources:
   - ./dns-canary/ks.yaml
   - ./grafana/ks.yaml
   - ./gatus/ks.yaml
+  - ./json-exporter/ks.yaml
   - ./kromgo/ks.yaml
   - ./kube-state-metrics/ks.yaml
   - ./kube-prometheus-stack/ks.yaml

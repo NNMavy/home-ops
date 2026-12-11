@@ -1,1 +1,8 @@
 ---
+# Metrics reachable only on the internal `edge` network (no published port).
+# Caddy proxies them on hyperdrive-metrics.codewalker.dev/crowdsec/metrics (#1270).
+prometheus:
+  enabled: true
+  level: full
+  listen_addr: 0.0.0.0
+  listen_port: 6060
