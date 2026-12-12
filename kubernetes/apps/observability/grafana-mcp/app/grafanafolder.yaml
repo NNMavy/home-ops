@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanafolder_v1beta1.json
+# Draft dashboards. grafana-mcp (Viewer everywhere else) can edit here only, so
+# dashboards are designed live through the MCP and then land in the repo by PR.
+# Nothing in this folder is operator-managed or part of the GitOps state.
+# userId 2 = the grafana-mcp service account (GrafanaServiceAccount
+# .status.account.id); update it if that account is ever recreated.
+# The operator replaces the folder's whole ACL, so the default role entries
+# are listed too.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata:
+  name: sandbox
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  permissions: |
+    {
+      "items": [
+        {"role": "Admin", "permission": 4},
+        {"role": "Editor", "permission": 2},
+        {"role": "Viewer", "permission": 1},
+        {"userId": 2, "permission": 2}
+      ]
+    }
+  title: Sandbox
+  uid: sandbox
