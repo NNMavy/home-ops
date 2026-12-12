@@ -14,6 +14,8 @@ external_secrets:
   HOME_IP: op://automation/crowdsec/home_ip
   METRICS_BASIC_AUTH_USERNAME: op://automation/hyperdrive-metrics/username
   METRICS_BASIC_AUTH_HASH: op://automation/hyperdrive-metrics/password_hash
+  JOURNAL_BASIC_AUTH_USERNAME: op://automation/hyperdrive-journal/username
+  JOURNAL_BASIC_AUTH_HASH: op://automation/hyperdrive-journal/password_hash
   OVH_DNS_APPLICATION_KEY: op://services/OVHcloud/hyperdrive-application-key
   OVH_DNS_APPLICATION_SECRET: op://services/OVHcloud/hyperdrive-application-secret
   OVH_DNS_CONSUMER_KEY: op://services/OVHcloud/hyperdrive-consumer-key
