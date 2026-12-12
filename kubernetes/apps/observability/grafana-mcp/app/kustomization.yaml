@@ -6,3 +6,4 @@ resources:
 - ./helmrelease.yaml
 - ./ciliumnetworkpolicy.yaml
 - ./grafanaserviceaccount.yaml
+- ./grafanafolder.yaml

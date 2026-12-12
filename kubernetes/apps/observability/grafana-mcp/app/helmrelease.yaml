@@ -29,6 +29,9 @@ spec:
             - --transport
             - streamable-http
             - --disable-write
+            # Only dashboard saves; Grafana limits them to the Sandbox folder
+            # (grafanafolder.yaml), the account is Viewer everywhere else.
+            - --enable-write-tools=update_dashboard
             - --disable-dsquery
             - --disable-admin
             - --disable-rendering
