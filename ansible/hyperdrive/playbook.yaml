@@ -164,6 +164,7 @@
           loop:
             - "9100"   # node-exporter
             - "60601"  # crowdsec-firewall-bouncer prometheus
+            - "19531"  # systemd-journal-gatewayd (journal pulled by the cluster)
 
         - name: firewall | Enable UFW
           community.general.ufw:
@@ -393,6 +394,43 @@
         - name: crowdsec | Verify bouncer is active
           ansible.builtin.command: systemctl is-active crowdsec-firewall-bouncer
           changed_when: false
+
+    - name: journal
+      tags:
+        - journal
+      block:
+        - name: journal | Install systemd-journal-remote (provides gatewayd)
+          ansible.builtin.apt:
+            name: systemd-journal-remote
+            state: present
+            update_cache: false
+
+        - name: journal | Create gatewayd socket drop-in dir
+          ansible.builtin.file:
+            path: /etc/systemd/system/systemd-journal-gatewayd.socket.d
+            state: directory
+            mode: "0755"
+
+        # Empty ListenStream= clears the packaged 0.0.0.0:19531 listener first.
+        # FreeBind lets the socket bind the edge gateway IP before Docker has
+        # created the edge network (boot order) instead of failing.
+        - name: journal | Listen on the edge gateway IP only
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/systemd-journal-gatewayd.socket.d/10-edge-only.conf
+            mode: "0644"
+            content: |
+              [Socket]
+              ListenStream=
+              ListenStream={{ edge_gateway }}:19531
+              FreeBind=true
+          notify: Restart systemd-journal-gatewayd.socket
+
+        - name: journal | Enable + start gatewayd socket
+          ansible.builtin.systemd:
+            name: systemd-journal-gatewayd.socket
+            enabled: true
+            state: started
+            daemon_reload: true
 
     - name: geo-block
       tags:
@@ -631,5 +669,11 @@
     - name: Restart crowdsec-firewall-bouncer
       ansible.builtin.systemd_service:
         name: crowdsec-firewall-bouncer
+        state: restarted
+        daemon_reload: true
+
+    - name: Restart systemd-journal-gatewayd.socket
+      ansible.builtin.systemd_service:
+        name: systemd-journal-gatewayd.socket
         state: restarted
         daemon_reload: true
