@@ -20,6 +20,10 @@ spec:
           {
             "allowInternal": true,
             "matchHost": "git.codewalker.dev"
+          },
+          {
+            "allowInternal": true,
+            "matchHost": "https://registry.codewalker.dev/"
           }
         ]
   image: ghcr.io/renovatebot/renovate:45.17.1
