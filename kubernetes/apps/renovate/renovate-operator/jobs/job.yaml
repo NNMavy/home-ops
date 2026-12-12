@@ -9,6 +9,9 @@ spec:
   discoveryFilters:
     - starforge/*
   extraEnv:
+    # ghcr.io login (host rule); the password comes from renovate-secret.
+    - name: DOCKER_GHCR_IO_USERNAME
+      value: renovate
     - name: LOG_LEVEL
       value: debug
     - name: RENOVATE_ALLOWED_COMMANDS
