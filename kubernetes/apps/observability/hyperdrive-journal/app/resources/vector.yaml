@@ -12,6 +12,30 @@ sources:
     current_boot_only: true
   vector_metrics:
     type: internal_metrics
+  # Cluster sites behind the tunnel: envoy-external access logs are already in
+  # VictoriaLogs (victoria-logs-collector). Once a minute, read back the
+  # previous full minute as one row per client IP and status, then run those
+  # rows through the same DB-IP lookup. Windows are aligned to whole minutes
+  # and end a minute in the past (ingest lag is ~10s), so each request is
+  # counted once. A failed or missed scrape loses that minute.
+  envoy_external:
+    type: http_client
+    endpoint: http://victoria-logs-server.observability.svc.cluster.local:9428/select/logsql/query
+    scrape_interval_secs: 60
+    scrape_timeout_secs: 30
+    query:
+      query:
+        type: vrl
+        value: |
+          now_s = to_unix_timestamp(now())
+          end = now_s - mod(now_s, 60) - 60
+          s = format_timestamp!(from_unix_timestamp!(end - 60), "%Y-%m-%dT%H:%M:%SZ")
+          e = format_timestamp!(from_unix_timestamp!(end), "%Y-%m-%dT%H:%M:%SZ")
+          "_time:[" + s + ", " + e + ") kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name:=envoy-external -\"x-forwarded-for\":ipv4_range(10.0.0.0/8) -\"x-forwarded-for\":ipv4_range(172.16.0.0/12) -\"x-forwarded-for\":ipv4_range(192.168.0.0/16) -\"x-forwarded-for\":ipv4_range(127.0.0.0/8) | stats by (\"x-forwarded-for\", response_code) count() requests, max(_time) timestamp"
+    decoding:
+      codec: json
+    framing:
+      method: newline_delimited
 
 enrichment_tables:
   dbip_asn:
@@ -106,12 +130,50 @@ transforms:
         abort
       }
 
+  # One aggregated envoy-external row -> the same fields as `classify`, plus
+  # `requests` (the row's request count). 401/403 and status 0 count as
+  # blocked, like the Caddy sites.
+  envoy_classify:
+    type: remap
+    inputs: [envoy_external]
+    drop_on_abort: true
+    source: |
+      raw = string(get(., ["x-forwarded-for"]) ?? "") ?? ""
+      # The last hop is the address envoy saw; earlier ones are client-set.
+      ip = strip_whitespace(string(get(split(raw, ","), [-1]) ?? "") ?? "")
+      _, err = ip_pton(ip)
+      if ip == "" || err != null {
+        abort
+      }
+      status = to_int(.response_code) ?? 0
+      count = to_int(.requests) ?? 1
+      ts = parse_timestamp(string(.timestamp) ?? "", "%+") ?? now()
+      action = "allowed"
+      if status == 0 || status == 401 || status == 403 {
+        action = "blocked"
+      }
+      . = {}
+      .timestamp = ts
+      .host = "cluster"
+      .entry = "cluster-site"
+      .service = "envoy-external"
+      .action = action
+      .src_ip = ip
+      .http_status = status
+      .requests = count
+      .message = "envoy-external " + ip + " status " + to_string(status) + " requests " + to_string(count)
+
   # IP -> country (DB-IP Lite) and ASN. Unknown or private addresses get
   # country "unknown", which keeps the metric label set small and fixed.
   geo:
     type: remap
-    inputs: [classify]
+    inputs: [classify, envoy_classify]
     source: |
+      # Journal events are one request each; envoy rows carry their count.
+      # (to_int(null) is 0, so test for presence instead of coercing.)
+      if !exists(.requests) {
+        .requests = 1
+      }
       .country = "unknown"
       c, err = get_enrichment_table_record("dbip_country", {"ip": .src_ip})
       if err == null {
@@ -129,7 +191,8 @@ transforms:
     inputs: [geo]
     metrics:
       - type: counter
-        field: entry
+        field: requests
+        increment_by_value: true
         name: hyperdrive_inbound_total
         kind: incremental
         tags:

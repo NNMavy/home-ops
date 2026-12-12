@@ -221,3 +221,81 @@ tests:
             source: |
               assert_eq!(.name, "hyperdrive_inbound_total")
               assert_eq!(.tags, {"action": "blocked", "country": "US", "entry": "ufw"})
+
+  - name: envoy-external row gets country and request count
+    inputs:
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          x-forwarded-for: '8.8.8.8'
+          response_code: '200'
+          requests: '7'
+          timestamp: '2026-12-12T10:07:27.212809886Z'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.host, "cluster")
+              assert_eq!(.entry, "cluster-site")
+              assert_eq!(.action, "allowed")
+              assert_eq!(.src_ip, "8.8.8.8")
+              assert_eq!(.country, "US")
+              assert_eq!(.asn, 15169)
+              assert_eq!(.requests, 7)
+              assert!(!exists(.response_code))
+
+  - name: envoy-external 403 is blocked, last forwarded hop wins
+    inputs:
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          x-forwarded-for: '10.0.0.1, 1.1.1.1'
+          response_code: '403'
+          requests: '2'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.action, "blocked")
+              assert_eq!(.src_ip, "1.1.1.1")
+
+  - name: envoy-external row without a client ip dropped
+    inputs:
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          response_code: '200'
+          requests: '3'
+    no_outputs_from: [geo]
+
+  - name: envoy-external metric adds the row's request count
+    inputs:
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          x-forwarded-for: '8.8.8.8'
+          response_code: '200'
+          requests: '5'
+    outputs:
+      - extract_from: inbound_metric
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.tags, {"action": "allowed", "country": "US", "entry": "cluster-site"})
+              assert_eq!(.counter.value, 5.0)
+
+  - name: journal event counts as one request
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          message: '[UFW BLOCK] IN=eth0 SRC=8.8.8.8 DST=203.0.113.5 PROTO=TCP DPT=22'
+    outputs:
+      - extract_from: inbound_metric
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.counter.value, 1.0)
