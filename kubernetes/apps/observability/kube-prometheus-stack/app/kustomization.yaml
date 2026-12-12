@@ -18,5 +18,6 @@ configMapGenerator:
   - name: hyperdrive-dashboards
     files:
       - ./resources/hyperdrive.json
+      - ./resources/hyperdrive-traffic.json
 generatorOptions:
   disableNameSuffixHash: true
