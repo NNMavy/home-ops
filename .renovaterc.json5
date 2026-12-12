@@ -11,6 +11,15 @@
   // Small tweaks
   packageRules: [
     {
+      // Keep the source name for Helmfile's post-update check; look up tags on Docker Hub.
+      description: "Preserve the mirror name for the Envoy Gateway Helmfile chart",
+      matchManagers: ["helmfile"],
+      matchFileNames: ["kubernetes/bootstrap/helmfile.d/00-crds.yaml"],
+      matchDatasources: ["docker"],
+      matchPackageNames: ["docker.io/envoyproxy/gateway-helm"],
+      overrideDepName: "mirror.gcr.io/envoyproxy/gateway-helm",
+    },
+    {
       description: "starforge webtop: tags are ubuntu-xfce-<upstream hex>-ls<build>, only the ls build orders (sha-* tags are ignored)",
       matchDatasources: ["docker"],
       matchPackageNames: ["registry.codewalker.dev/starforge/webtop"],
