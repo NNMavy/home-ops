@@ -13,6 +13,7 @@ resources:
   - ./grafana/ks.yaml
   - ./grafana-mcp/ks.yaml
   - ./gatus/ks.yaml
+  - ./hyperdrive-journal/ks.yaml
   - ./json-exporter/ks.yaml
   - ./kromgo/ks.yaml
   - ./kube-state-metrics/ks.yaml

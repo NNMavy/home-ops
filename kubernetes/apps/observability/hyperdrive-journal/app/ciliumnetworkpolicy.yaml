@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hyperdrive-journal
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: hyperdrive-journal
+  # DNS is allowed cluster-wide (allow-dns-egress). The pod carries the
+  # block-all label, so everything else has to be listed here.
+  egress:
+    # The /journal route on hyperdrive (home IP only + Basic Auth).
+    - toFQDNs:
+        - matchName: hyperdrive-metrics.codewalker.dev
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # Debian mirror, only for the apt install at container start. Drop this
+    # rule once the tools come from a prebuilt image.
+    - toFQDNs:
+        - matchName: deb.debian.org
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
+  # TODO(#1317 4/6): add a toEndpoints egress rule for the Vector sidecar to
+  # victoria-logs (like grafana-mcp) and ingress from Prometheus for the
+  # Vector metrics port.

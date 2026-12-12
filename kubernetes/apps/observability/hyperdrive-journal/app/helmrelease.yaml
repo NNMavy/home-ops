@@ -1,0 +1,74 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hyperdrive-journal
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: hyperdrive-journal
+  interval: 30m
+  values:
+    controllers:
+      hyperdrive-journal:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        strategy: Recreate
+        pod:
+          automountServiceAccountToken: false
+          labels:
+            app.kubernetes.io/instance: hyperdrive-journal
+            app.kubernetes.io/name: hyperdrive-journal
+            egress.policy.home.arpa/block-all: "true"
+        containers:
+          puller:
+            image:
+              repository: docker.io/library/debian
+              tag: trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+            command:
+              - sh
+              - /scripts/run.sh
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+    # TODO(#1317 4/6): add a Vector container next to `puller`. It mounts the
+    # `journal` volume read-only and reads it with journal_directory: /journal.
+    persistence:
+      curl-auth:
+        type: emptyDir
+        medium: Memory
+        advancedMounts:
+          hyperdrive-journal:
+            puller:
+              - path: /run/curl
+      journal:
+        type: persistentVolumeClaim
+        accessMode: ReadWriteOnce
+        size: 5Gi
+        storageClass: miroir-slow
+        advancedMounts:
+          hyperdrive-journal:
+            puller:
+              - path: /journal
+      scripts:
+        type: configMap
+        name: hyperdrive-journal-scripts
+        advancedMounts:
+          hyperdrive-journal:
+            puller:
+              - path: /scripts
+                readOnly: true
+      secret:
+        type: secret
+        name: hyperdrive-journal-secret
+        advancedMounts:
+          hyperdrive-journal:
+            puller:
+              - path: /secrets
+                readOnly: true
