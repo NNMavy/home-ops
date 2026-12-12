@@ -17,38 +17,62 @@
       "pluginName": "VictoriaLogs"
     }
   ],
-  "title": "Hyperdrive traffic",
   "uid": "hyperdrive-traffic",
-  "description": "Allowed and blocked traffic through hyperdrive by country, enforcement and feed health. Source: journal pulled into VictoriaLogs, hyperdrive_inbound_total, CrowdSec and bouncer metrics. See starforge/home-ops#1317. Missing data is shown as missing, never as 0.",
+  "title": "Hyperdrive traffic",
   "tags": [
-    "hyperdrive",
-    "crowdsec"
+    "hyperdrive"
   ],
-  "editable": true,
+  "timezone": "browser",
   "schemaVersion": 39,
-  "refresh": "1m",
+  "editable": true,
   "time": {
     "from": "now-24h",
     "to": "now"
   },
-  "timezone": "browser",
+  "refresh": "1m",
   "graphTooltip": 1,
-  "links": [
-    {
-      "title": "Hyperdrive overview",
-      "type": "link",
-      "url": "/d/hyperdrive-overview",
-      "targetBlank": false
-    },
-    {
-      "title": "home-ops#1317",
-      "type": "link",
-      "url": "https://git.codewalker.dev/starforge/home-ops/issues/1317",
-      "targetBlank": true
-    }
-  ],
   "templating": {
-    "list": []
+    "list": [
+      {
+        "type": "textbox",
+        "name": "ip",
+        "label": "IP lookup",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0
+      },
+      {
+        "type": "custom",
+        "name": "result",
+        "label": "Result (logs)",
+        "hide": 0,
+        "query": "All : allowed|blocked, Allowed : allowed, Blocked : blocked",
+        "current": {
+          "text": "All",
+          "value": "allowed|blocked"
+        },
+        "options": [
+          {
+            "text": "All",
+            "value": "allowed|blocked",
+            "selected": true
+          },
+          {
+            "text": "Allowed",
+            "value": "allowed",
+            "selected": false
+          },
+          {
+            "text": "Blocked",
+            "value": "blocked",
+            "selected": false
+          }
+        ]
+      }
+    ]
   },
   "annotations": {
     "list": []
@@ -57,46 +81,300 @@
     {
       "id": 1,
       "type": "row",
-      "title": "Feeds",
-      "collapsed": false,
+      "title": "Overview",
       "gridPos": {
         "x": 0,
-        "y": 1,
+        "y": 0,
         "w": 24,
         "h": 1
       },
+      "collapsed": false,
       "panels": []
     },
     {
       "id": 2,
       "type": "stat",
-      "title": "CrowdSec community list: last download",
-      "description": "cs_capi_last_pull_timestamp. The gauge is 0 after a CrowdSec restart until the next pull; the '> 0' filter turns that into 'no pull since restart' instead of 1970.",
+      "title": "Allowed requests",
+      "description": "Requests that reached a site: hyperdrive's own Caddy sites plus cluster sites through the tunnel.",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) action:=allowed | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats sum(requests) n",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^n$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "n",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "_time": true,
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Blocked requests / packets",
+      "description": "Everything stopped at the edge: CrowdSec and geo-block drops, closed ports, IP allowlist and auth refusals.",
+      "gridPos": {
+        "x": 5,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) action:=blocked | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats sum(requests) n",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^n$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "n",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "_time": true,
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Blocked source IPs",
+      "description": "Distinct IPs blocked at least once in the selected range.",
+      "gridPos": {
+        "x": 10,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) action:=blocked | stats count_uniq(src_ip) n",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^n$/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "n",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "_time": true,
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Active bans by us (CrowdSec)",
+      "description": "Bans our own CrowdSec created from behaviour it saw on hyperdrive (origin crowdsec/cscli). Community-list and geo-block entries are not counted here.",
+      "gridPos": {
+        "x": 15,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 2,
-        "w": 6,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "dateTimeAsLocal",
-          "noValue": "no pull since restart",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
       },
       "targets": [
         {
@@ -104,44 +382,15 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "(cs_capi_last_pull_timestamp{host=\"hyperdrive\"} > 0) * 1000",
+          "expr": "sum(cs_active_decisions{host=\"hyperdrive\",origin=~\"crowdsec|cscli\"}) or vector(0)",
           "refId": "A",
           "instant": true,
           "range": false
         }
       ],
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 3,
-      "type": "stat",
-      "title": "CrowdSec community list: age",
-      "description": "Alert CrowdSecCapiStale fires above 2h. Shows 'no pull since restart' while the timestamp is 0.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 6,
-        "y": 2,
-        "w": 6,
-        "h": 5
-      },
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "noValue": "no pull since restart",
+          "unit": "none",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -151,72 +400,40 @@
               },
               {
                 "color": "orange",
-                "value": 3600
-              },
-              {
-                "color": "red",
-                "value": 7200
+                "value": 1
               }
             ]
           }
         },
         "overrides": []
       },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "time() - (cs_capi_last_pull_timestamp{host=\"hyperdrive\"} > 0)",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
       "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
       }
     },
     {
-      "id": 4,
-      "type": "timeseries",
-      "title": "Community list decisions over time",
-      "description": "Active CAPI (community blocklist) decisions by scenario.",
+      "id": 6,
+      "type": "stat",
+      "title": "Community blocklist entries",
+      "description": "Entries from the CrowdSec community blocklist currently enforced by the firewall bouncer.",
+      "gridPos": {
+        "x": 19,
+        "y": 1,
+        "w": 5,
+        "h": 4
+      },
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 2,
-        "w": 12,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "noValue": "missing",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "spanNulls": false,
-            "showPoints": "never",
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        },
-        "overrides": []
       },
       "targets": [
         {
@@ -224,11 +441,228 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (reason) (cs_active_decisions{host=\"hyperdrive\",origin=\"CAPI\"})",
+          "expr": "sum(cs_active_decisions{host=\"hyperdrive\",origin=\"CAPI\"})",
           "refId": "A",
-          "legendFormat": "{{reason}}"
+          "instant": true,
+          "range": false
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Allowed vs blocked over time",
+      "description": "Allowed = reached a site. Blocked = stopped at the edge, for any reason.",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (action) sum(requests) n",
+          "refId": "A",
+          "queryType": "statsRange"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            },
+            "lineWidth": 1,
+            "barAlignment": 0
+          },
+          "unit": "none",
+          "displayName": "${__field.labels.action}"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "allowed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "blocked"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CrowdSec blocklist"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Geo-block"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Port not open"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not on IP allowlist"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bad credentials"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Forbidden"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SSH login failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "IPv6 link-local noise"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
       "options": {
         "legend": {
           "displayMode": "list",
@@ -240,232 +674,631 @@
       }
     },
     {
-      "id": 5,
-      "type": "stat",
-      "title": "Geo-block feed age",
-      "description": "Alert HyperdriveGeoBlockStale fires above 9 days (timer runs weekly).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 7,
-        "w": 6,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "missing",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 604800
-              },
-              {
-                "color": "red",
-                "value": 777600
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "time() - node_geo_block_last_success_timestamp_seconds{host=\"hyperdrive\"}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 6,
-      "type": "stat",
-      "title": "Geo-block stale countries",
-      "description": "Countries that kept an old zone file after a failed download. Should be 0.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 6,
-        "y": 7,
-        "w": 6,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "noValue": "missing",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "node_geo_block_stale_countries{host=\"hyperdrive\"}",
-          "refId": "A",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 7,
-      "type": "table",
-      "title": "Geo-block feed age per country",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
+      "id": 8,
+      "type": "timeseries",
+      "title": "Blocked over time, by reason",
+      "description": "Why traffic was blocked. A spike is usually a single IP: check 'Top blocked IPs'.",
       "gridPos": {
         "x": 12,
-        "y": 7,
+        "y": 5,
         "w": 12,
-        "h": 5
+        "h": 8
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "missing"
-        },
-        "overrides": []
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "time() - node_geo_block_country_last_success_timestamp_seconds{host=\"hyperdrive\"}",
+          "expr": "host:in(hyperdrive,cluster) action:=blocked | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (reason) sum(requests) n",
           "refId": "A",
-          "instant": true,
-          "range": false,
-          "format": "table"
+          "queryType": "statsRange"
         }
       ],
-      "options": {
-        "showHeader": true,
-        "sortBy": [
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            },
+            "lineWidth": 1,
+            "barAlignment": 0
+          },
+          "unit": "none",
+          "displayName": "${__field.labels.reason}"
+        },
+        "overrides": [
           {
-            "displayName": "Value",
-            "desc": true
+            "matcher": {
+              "id": "byName",
+              "options": "allowed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "blocked"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CrowdSec blocklist"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Geo-block"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Port not open"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not on IP allowlist"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bad credentials"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Forbidden"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SSH login failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "IPv6 link-local noise"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
           }
         ]
       },
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "__name__": true,
-              "host": true,
-              "instance": true,
-              "job": true
-            },
-            "renameByName": {
-              "Value": "age"
-            }
-          }
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
         }
-      ]
+      }
     },
     {
-      "id": 8,
+      "id": 9,
       "type": "row",
-      "title": "Traffic",
-      "collapsed": false,
+      "title": "Where traffic goes",
       "gridPos": {
         "x": 0,
         "y": 13,
         "w": 24,
         "h": 1
       },
+      "collapsed": false,
       "panels": []
     },
     {
-      "id": 9,
-      "type": "geomap",
-      "title": "Requests by country (Caddy sites, cluster sites, bouncer drops, UFW, SSH)",
-      "description": "hyperdrive_inbound_total (DB-IP Lite country). Cluster sites come from envoy-external access logs, read back from VictoriaLogs once a minute.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
+      "id": 10,
+      "type": "table",
+      "title": "Allowed: by destination",
+      "description": "Site that served the request. Cluster sites are a single row for now: the envoy read-back doesn't carry the hostname yet.",
       "gridPos": {
         "x": 0,
         "y": 14,
         "w": 12,
-        "h": 10
+        "h": 9
       },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) action:=allowed | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (dest, entry) sum(requests) requests, count_uniq(src_ip) ips | sort by (requests desc) | limit 25",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
-          "noValue": "missing",
-          "links": [
-            {
-              "title": "Raw logs for this country",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3Ain(hyperdrive%2Ccluster)%20country%3A%3D${__data.fields.country}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
-              "targetBlank": true
-            }
-          ]
+          "custom": {
+            "align": "auto"
+          },
+          "noValue": "none"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Reason"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "allowed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "blocked": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "CrowdSec blocklist": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Geo-block": {
+                        "color": "purple",
+                        "index": 3
+                      },
+                      "Port not open": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Not on IP allowlist": {
+                        "color": "yellow",
+                        "index": 5
+                      },
+                      "Bad credentials": {
+                        "color": "dark-red",
+                        "index": 6
+                      },
+                      "Forbidden": {
+                        "color": "dark-orange",
+                        "index": 7
+                      },
+                      "SSH login failed": {
+                        "color": "blue",
+                        "index": 8
+                      },
+                      "IPv6 link-local noise": {
+                        "color": "text",
+                        "index": 9
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Requests",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "requests",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "ips",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "_time": true,
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
+            },
+            "renameByName": {
+              "dest": "Destination",
+              "reason": "Reason",
+              "entry": "Entry",
+              "requests": "Requests",
+              "ips": "Source IPs"
+            },
+            "indexByName": {
+              "dest": 0,
+              "entry": 1,
+              "reason": 2,
+              "requests": 3,
+              "ips": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "Blocked: by destination and reason",
+      "description": "What blocked traffic tried to reach. Firewall drops happen before TLS, so they only show protocol/port.",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) action:=blocked | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (dest, reason) sum(requests) requests, count_uniq(src_ip) ips | sort by (requests desc) | limit 25",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "noValue": "none"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Reason"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "allowed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "blocked": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "CrowdSec blocklist": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Geo-block": {
+                        "color": "purple",
+                        "index": 3
+                      },
+                      "Port not open": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Not on IP allowlist": {
+                        "color": "yellow",
+                        "index": 5
+                      },
+                      "Bad credentials": {
+                        "color": "dark-red",
+                        "index": 6
+                      },
+                      "Forbidden": {
+                        "color": "dark-orange",
+                        "index": 7
+                      },
+                      "SSH login failed": {
+                        "color": "blue",
+                        "index": 8
+                      },
+                      "IPv6 link-local noise": {
+                        "color": "text",
+                        "index": 9
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Requests",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "requests",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "ips",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "_time": true,
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
+            },
+            "renameByName": {
+              "dest": "Destination",
+              "reason": "Reason",
+              "entry": "Entry",
+              "requests": "Requests",
+              "ips": "Source IPs"
+            },
+            "indexByName": {
+              "dest": 0,
+              "entry": 1,
+              "reason": 2,
+              "requests": 3,
+              "ips": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Where traffic comes from",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "geomap",
+      "title": "Allowed traffic by country",
+      "description": "Where clients that reached a site came from. Click a marker for the raw logs.",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
       },
       "targets": [
         {
@@ -473,18 +1306,31 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (country) (increase(hyperdrive_inbound_total{country!=\"unknown\"}[$__range]))",
+          "expr": "sum by (country) (increase(hyperdrive_inbound_total{action=\"allowed\",country!=\"unknown\"}[$__range]))",
           "refId": "A",
           "instant": true,
           "range": false,
           "format": "table"
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "links": [
+            {
+              "title": "Allowed traffic from this country (raw logs)",
+              "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20action:=allowed%20country:=%5C%22${__data.fields.country}%5C%22%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      },
       "options": {
         "view": {
           "id": "zero",
-          "lat": 20,
-          "lon": 0,
+          "lat": 30,
+          "lon": 10,
           "zoom": 1.5
         },
         "basemap": {
@@ -496,17 +1342,21 @@
           "showZoom": true,
           "mouseWheelZoom": false
         },
+        "tooltip": {
+          "mode": "details"
+        },
         "layers": [
           {
             "type": "markers",
-            "name": "Requests",
+            "name": "allowed",
+            "tooltip": true,
             "location": {
               "mode": "lookup",
               "lookup": "country",
               "gazetteer": "public/gazetteer/countries.json"
             },
             "config": {
-              "showLegend": true,
+              "showLegend": false,
               "style": {
                 "size": {
                   "field": "Value",
@@ -515,7 +1365,7 @@
                   "fixed": 5
                 },
                 "color": {
-                  "fixed": "orange"
+                  "fixed": "green"
                 },
                 "opacity": 0.6
               }
@@ -535,33 +1385,19 @@
       ]
     },
     {
-      "id": 10,
-      "type": "table",
-      "title": "Top countries (selected range)",
-      "description": "Allowed and blocked per country. Click a country for its raw logs.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
+      "id": 14,
+      "type": "geomap",
+      "title": "Blocked traffic by country",
+      "description": "Where blocked sources came from (all reasons). Click a marker for the raw logs.",
       "gridPos": {
         "x": 12,
-        "y": 14,
+        "y": 24,
         "w": 12,
         "h": 10
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "0",
-          "links": [
-            {
-              "title": "Raw logs for this country",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3Ain(hyperdrive%2Ccluster)%20country%3A%3D${__data.fields.country}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
-              "targetBlank": true
-            }
-          ]
-        },
-        "overrides": []
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
       },
       "targets": [
         {
@@ -569,356 +1405,111 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (country) (increase(hyperdrive_inbound_total{action=\"allowed\"}[$__range]))",
+          "expr": "sum by (country) (increase(hyperdrive_inbound_total{action=\"blocked\",country!=\"unknown\"}[$__range]))",
           "refId": "A",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (country) (increase(hyperdrive_inbound_total{action=\"blocked\"}[$__range]))",
-          "refId": "B",
           "instant": true,
           "range": false,
           "format": "table"
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "links": [
+            {
+              "title": "Blocked traffic from this country (raw logs)",
+              "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20action:=blocked%20country:=%5C%22${__data.fields.country}%5C%22%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+              "targetBlank": true
+            }
+          ]
+        },
+        "overrides": []
+      },
       "options": {
-        "showHeader": true,
-        "sortBy": [
+        "view": {
+          "id": "zero",
+          "lat": 30,
+          "lon": 10,
+          "zoom": 1.5
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "Basemap",
+          "config": {}
+        },
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": false
+        },
+        "tooltip": {
+          "mode": "details"
+        },
+        "layers": [
           {
-            "displayName": "blocked",
-            "desc": true
+            "type": "markers",
+            "name": "blocked",
+            "tooltip": true,
+            "location": {
+              "mode": "lookup",
+              "lookup": "country",
+              "gazetteer": "public/gazetteer/countries.json"
+            },
+            "config": {
+              "showLegend": false,
+              "style": {
+                "size": {
+                  "field": "Value",
+                  "min": 4,
+                  "max": 30,
+                  "fixed": 5
+                },
+                "color": {
+                  "fixed": "red"
+                },
+                "opacity": 0.6
+              }
+            }
           }
         ]
       },
       "transformations": [
         {
-          "id": "merge",
-          "options": {}
-        },
-        {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true
-            },
-            "renameByName": {
-              "Value #A": "allowed",
-              "Value #B": "blocked"
             }
           }
         }
       ]
     },
     {
-      "id": 11,
-      "type": "timeseries",
-      "title": "Allowed vs blocked by entry point",
-      "description": "entry: caddy-site, cluster-site (envoy-external via the tunnel), firewall-bouncer, ufw, ssh. Missing data is shown as missing, not 0.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 24,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "noValue": "missing",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "spanNulls": false,
-            "showPoints": "never"
-          },
-          "links": [
-            {
-              "title": "Raw logs",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3A%3Dhyperdrive%20entry%3Ain%28caddy-site%2Cfirewall-bouncer%2Cufw%2Cssh%29%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
-              "targetBlank": true
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (entry, action) (rate(hyperdrive_inbound_total[$__rate_interval]))",
-          "refId": "A",
-          "legendFormat": "{{entry}} {{action}}"
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 12,
-      "type": "timeseries",
-      "title": "Blocked per country (top 8)",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 24,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "noValue": "missing",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "spanNulls": false,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "topk(8, sum by (country) (rate(hyperdrive_inbound_total{action=\"blocked\"}[$__rate_interval])))",
-          "refId": "A",
-          "legendFormat": "{{country}}"
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 13,
-      "type": "stat",
-      "title": "caddy-l4 connections by upstream",
-      "description": "Totals only (no origin). 127.0.0.1:8080/8443 are the Caddy HTTP sites; towonel-hub:4443 is the tunnel entry.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 32,
-        "w": 8,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "missing",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (upstream) (increase(caddy_layer4_proxy_connections_total{host=\"hyperdrive\"}[$__range]))",
-          "refId": "A",
-          "legendFormat": "{{upstream}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 14,
-      "type": "stat",
-      "title": "towonel connections",
-      "description": "Includes the :22 tcp service through the tunnel. There is no per-port metric and the origin of :22 is out of scope.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 32,
-        "w": 6,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "missing",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "increase(towonel_edge_connections_total{host=\"hyperdrive\"}[$__range])",
-          "refId": "A",
-          "legendFormat": "connections",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
       "id": 15,
-      "type": "stat",
-      "title": "towonel QUIC/UDP throughput",
-      "description": "UDP traffic to the towonel edge (QUIC paths, incl. UDP 51820 if routed there). Totals only, origin is out of scope.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
+      "type": "row",
+      "title": "Why traffic was blocked",
       "gridPos": {
-        "x": 14,
-        "y": 32,
-        "w": 10,
-        "h": 5
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 1
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps",
-          "noValue": "missing",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (direction) (rate(towonel_edge_quic_path_udp_bytes_total{host=\"hyperdrive\"}[5m]))",
-          "refId": "A",
-          "legendFormat": "{{direction}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
+      "collapsed": false,
+      "panels": []
     },
     {
       "id": 16,
-      "type": "table",
-      "title": "Cluster sites via tunnel: top client IPs (envoy-external)",
-      "description": "Public client IPs hitting cluster sites through the tunnel, with DB-IP country and AS. In-cluster and private addresses are excluded. Data starts when the envoy pipeline was deployed.",
+      "type": "bargauge",
+      "title": "Blocked by reason",
+      "description": "Geo-block: source country is on our geo-block list (RU, IL, IR, CN, KP, BY, CU).\nCrowdSec blocklist: community list plus our own bans (see 'Active bans by us'); the kernel log doesn't say which.\nPort not open: UFW, nothing listens there.\nNot on IP allowlist / Bad credentials: a hyperdrive Caddy site refused it.\nIPv6 link-local noise: provider router multicast, harmless.",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 8,
+        "h": 10
+      },
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "${DS_VICTORIA_LOGS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 37,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "noValue": "no data",
-          "links": [
-            {
-              "title": "Raw logs for this IP",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22kubernetes.pod_labels.gateway.envoyproxy.io%2Fowning-gateway-name%3A%3Denvoy-external%20%5C%22x-forwarded-for%5C%22%3A%3D${__data.fields.src_ip}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
-              "targetBlank": true
-            }
-          ]
-        },
-        "overrides": []
       },
       "targets": [
         {
@@ -926,19 +1517,185 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "host:=cluster entry:=cluster-site | stats by (src_ip, country, as_org) sum(requests) requests | sort by (requests desc) | limit 15",
-          "queryType": "instant",
-          "refId": "A"
+          "expr": "host:in(hyperdrive,cluster) action:=blocked | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (reason) sum(requests) n | sort by (n desc)",
+          "refId": "A",
+          "queryType": "instant"
         }
       ],
-      "options": {
-        "showHeader": true,
-        "sortBy": [
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": [
           {
-            "displayName": "requests",
-            "desc": true
+            "matcher": {
+              "id": "byName",
+              "options": "allowed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "blocked"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CrowdSec blocklist"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Geo-block"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Port not open"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Not on IP allowlist"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bad credentials"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Forbidden"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "dark-orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SSH login failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "IPv6 link-local noise"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
           }
         ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "top",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
       },
       "transformations": [
         {
@@ -955,7 +1712,7 @@
           "options": {
             "conversions": [
               {
-                "targetField": "requests",
+                "targetField": "n",
                 "destinationType": "number"
               }
             ],
@@ -977,6 +1734,21 @@
               "tsNs": true,
               "level": true
             }
+          }
+        },
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "reason",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "n",
+                "handlerKey": "field.value"
+              }
+            ]
           }
         }
       ]
@@ -984,24 +1756,17 @@
     {
       "id": 17,
       "type": "table",
-      "title": "Cluster sites via tunnel: responses by status (envoy-external)",
-      "description": "",
+      "title": "Top blocked IPs",
+      "description": "Each blocked IP with why it was blocked and what it tried to reach. Click an IP to look it up below, or open its raw logs.",
+      "gridPos": {
+        "x": 8,
+        "y": 35,
+        "w": 16,
+        "h": 10
+      },
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "${DS_VICTORIA_LOGS}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 37,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "noValue": "no data"
-        },
-        "overrides": []
       },
       "targets": [
         {
@@ -1009,16 +1774,73 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name:=envoy-external | format if (response_code:\"\") \"none\" as response_code | stats by (response_code) count() requests | sort by (requests desc) | limit 15",
-          "queryType": "instant",
-          "refId": "A"
+          "expr": "host:in(hyperdrive,cluster) action:=blocked | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (src_ip) sum(requests) hits, uniq_values(reason) reasons, uniq_values(dest) targets, any(country) country, any(as_org) network, max(_time) last_seen | sort by (hits desc) | limit 50",
+          "refId": "A",
+          "queryType": "instant"
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          },
+          "noValue": "nothing blocked"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "IP"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Investigate this IP (below)",
+                    "url": "/d/hyperdrive-traffic?var-ip=${__value.raw}&${__url_time_range}"
+                  },
+                  {
+                    "title": "Raw logs for this IP",
+                    "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20src_ip:=%5C%22${__value.raw}%5C%22%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last seen"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Blocked"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          }
+        ]
+      },
       "options": {
         "showHeader": true,
         "sortBy": [
           {
-            "displayName": "requests",
+            "displayName": "Blocked",
             "desc": true
           }
         ]
@@ -1038,7 +1860,7 @@
           "options": {
             "conversions": [
               {
-                "targetField": "requests",
+                "targetField": "hits",
                 "destinationType": "number"
               }
             ],
@@ -1059,6 +1881,24 @@
               "id": true,
               "tsNs": true,
               "level": true
+            },
+            "renameByName": {
+              "src_ip": "IP",
+              "hits": "Blocked",
+              "reasons": "Reason(s)",
+              "targets": "Trying to reach",
+              "country": "Country",
+              "network": "Network (AS)",
+              "last_seen": "Last seen"
+            },
+            "indexByName": {
+              "src_ip": 0,
+              "country": 1,
+              "network": 2,
+              "reasons": 3,
+              "targets": 4,
+              "hits": 5,
+              "last_seen": 6
             }
           }
         }
@@ -1067,850 +1907,1248 @@
     {
       "id": 18,
       "type": "row",
-      "title": "Enforcement",
-      "collapsed": false,
+      "title": "IP lookup: why was this IP blocked?",
       "gridPos": {
         "x": 0,
-        "y": 46,
+        "y": 45,
         "w": 24,
         "h": 1
       },
+      "collapsed": false,
       "panels": []
     },
     {
       "id": 19,
-      "type": "bargauge",
-      "title": "Active decisions by origin",
-      "description": "CAPI = community blocklist, cscli-import = geo-block, crowdsec = local detections.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 47,
-        "w": 6,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "missing",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (origin) (cs_active_decisions{host=\"hyperdrive\"})",
-          "refId": "A",
-          "legendFormat": "{{origin}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "displayMode": "gradient",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 20,
-      "type": "bargauge",
-      "title": "Active decisions by reason",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 6,
-        "y": 47,
-        "w": 6,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "missing",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (reason) (cs_active_decisions{host=\"hyperdrive\"})",
-          "refId": "A",
-          "legendFormat": "{{reason}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "displayMode": "gradient",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 21,
-      "type": "timeseries",
-      "title": "Bouncer drops by origin",
-      "description": "Packets dropped by the firewall bouncer (kernel level, no country in this metric).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 47,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "pps",
-          "noValue": "missing",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "spanNulls": false,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (origin) (rate(fw_bouncer_dropped_packets{host=\"hyperdrive\"}[$__rate_interval]))",
-          "refId": "A",
-          "legendFormat": "{{origin}}"
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 22,
-      "type": "bargauge",
-      "title": "Drops by country (bouncer + UFW)",
-      "description": "From kernel log lines (deny_log), DB-IP Lite country.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 54,
-        "w": 8,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "missing",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              }
-            ]
-          },
-          "links": [
-            {
-              "title": "Raw drop logs",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3A%3Dhyperdrive%20entry%3Ain%28firewall-bouncer%2Cufw%29%20country%3A%3D${__field.labels.country}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
-              "targetBlank": true
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "topk(15, sum by (country) (increase(hyperdrive_inbound_total{entry=~\"firewall-bouncer|ufw\"}[$__range])))",
-          "refId": "A",
-          "legendFormat": "{{country}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "displayMode": "gradient",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 23,
-      "type": "bargauge",
-      "title": "CrowdSec alerts by scenario",
-      "description": "Local detections only (kind=crowdsec). cs_alerts has no country label, so there is no country split; imports are excluded (kind=cscli).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 54,
-        "w": 8,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "missing",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "orange",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (reason) (cs_alerts{host=\"hyperdrive\",kind=\"crowdsec\"})",
-          "refId": "A",
-          "legendFormat": "{{reason}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "displayMode": "gradient",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 24,
-      "type": "timeseries",
-      "title": "SSH auth: allowed vs blocked",
-      "description": "Host sshd (home-only); failures here are unexpected.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 54,
-        "w": 8,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "noValue": "missing",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "spanNulls": false,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (action) (rate(hyperdrive_inbound_total{entry=\"ssh\"}[$__rate_interval]))",
-          "refId": "A",
-          "legendFormat": "{{action}}"
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 25,
       "type": "table",
-      "title": "Bans hitting real users",
-      "description": "IPs with both successful Caddy requests and blocks (bouncer, UFW or a refused request) in the selected range. Compare first_allowed with last_blocked to see whether the block came after real use. Empty is good.",
+      "title": "Summary for $ip",
+      "description": "Every way this IP interacted with the edge in the selected range. Type an IP in the 'IP lookup' box at the top, or click one in 'Top blocked IPs'. Widen the time range if it's empty.",
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 6
+      },
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "${DS_VICTORIA_LOGS}"
       },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) src_ip:=\"$ip\" | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (action, reason, dest, entry) sum(requests) n, min(_time) first_seen, max(_time) last_seen, any(country) country, any(as_org) network | sort by (n desc)",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "noValue": "No traffic from this IP in the selected range (or no IP entered)."
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Result"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "allowed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "blocked": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "CrowdSec blocklist": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Geo-block": {
+                        "color": "purple",
+                        "index": 3
+                      },
+                      "Port not open": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Not on IP allowlist": {
+                        "color": "yellow",
+                        "index": 5
+                      },
+                      "Bad credentials": {
+                        "color": "dark-red",
+                        "index": 6
+                      },
+                      "Forbidden": {
+                        "color": "dark-orange",
+                        "index": 7
+                      },
+                      "SSH login failed": {
+                        "color": "blue",
+                        "index": 8
+                      },
+                      "IPv6 link-local noise": {
+                        "color": "text",
+                        "index": 9
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Reason"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "allowed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "blocked": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "CrowdSec blocklist": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Geo-block": {
+                        "color": "purple",
+                        "index": 3
+                      },
+                      "Port not open": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Not on IP allowlist": {
+                        "color": "yellow",
+                        "index": 5
+                      },
+                      "Bad credentials": {
+                        "color": "dark-red",
+                        "index": 6
+                      },
+                      "Forbidden": {
+                        "color": "dark-orange",
+                        "index": 7
+                      },
+                      "SSH login failed": {
+                        "color": "blue",
+                        "index": 8
+                      },
+                      "IPv6 link-local noise": {
+                        "color": "text",
+                        "index": 9
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "n",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "_time": true,
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
+            },
+            "renameByName": {
+              "action": "Result",
+              "reason": "Reason",
+              "dest": "Destination",
+              "entry": "Entry",
+              "n": "Count",
+              "first_seen": "First",
+              "last_seen": "Last",
+              "country": "Country",
+              "network": "Network (AS)"
+            },
+            "indexByName": {
+              "action": 0,
+              "reason": 1,
+              "dest": 2,
+              "entry": 3,
+              "n": 4,
+              "first_seen": 5,
+              "last_seen": 6,
+              "country": 7,
+              "network": 8
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "table",
+      "title": "Events for $ip (newest first)",
+      "description": "Individual log events for this IP, newest first (max 200). The panel link opens them in Explore.",
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) src_ip:=\"$ip\" | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | sort by (_time desc) | limit 200 | fields _time, action, reason, dest, entry, http_method, http_uri, http_status, proto, dst_port",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "noValue": "—"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Result"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "allowed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "blocked": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "CrowdSec blocklist": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Geo-block": {
+                        "color": "purple",
+                        "index": 3
+                      },
+                      "Port not open": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Not on IP allowlist": {
+                        "color": "yellow",
+                        "index": 5
+                      },
+                      "Bad credentials": {
+                        "color": "dark-red",
+                        "index": 6
+                      },
+                      "Forbidden": {
+                        "color": "dark-orange",
+                        "index": 7
+                      },
+                      "SSH login failed": {
+                        "color": "blue",
+                        "index": 8
+                      },
+                      "IPv6 link-local noise": {
+                        "color": "text",
+                        "index": 9
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Reason"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "allowed": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "blocked": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "CrowdSec blocklist": {
+                        "color": "red",
+                        "index": 2
+                      },
+                      "Geo-block": {
+                        "color": "purple",
+                        "index": 3
+                      },
+                      "Port not open": {
+                        "color": "orange",
+                        "index": 4
+                      },
+                      "Not on IP allowlist": {
+                        "color": "yellow",
+                        "index": 5
+                      },
+                      "Bad credentials": {
+                        "color": "dark-red",
+                        "index": 6
+                      },
+                      "Forbidden": {
+                        "color": "dark-orange",
+                        "index": 7
+                      },
+                      "SSH login failed": {
+                        "color": "blue",
+                        "index": 8
+                      },
+                      "IPv6 link-local noise": {
+                        "color": "text",
+                        "index": 9
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
+            },
+            "renameByName": {
+              "_time": "Time",
+              "action": "Result",
+              "reason": "Reason",
+              "dest": "Destination",
+              "entry": "Entry",
+              "http_method": "Method",
+              "http_uri": "Path",
+              "http_status": "Status",
+              "proto": "Proto",
+              "dst_port": "Port"
+            },
+            "indexByName": {
+              "_time": 0,
+              "action": 1,
+              "reason": 2,
+              "dest": 3,
+              "entry": 4,
+              "http_method": 5,
+              "http_uri": 6,
+              "http_status": 7,
+              "proto": 8,
+              "dst_port": 9
+            }
+          }
+        }
+      ],
+      "links": [
+        {
+          "title": "Open these events in Explore",
+          "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20src_ip:=%5C%22${ip}%5C%22%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+          "targetBlank": true
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "type": "row",
+      "title": "Blocklist feeds",
       "gridPos": {
         "x": 0,
         "y": 62,
         "w": 24,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "noValue": "none",
-          "links": [
-            {
-              "title": "Raw logs for this IP",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3A%3Dhyperdrive%20src_ip%3A%3D${__data.fields.src_ip}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
-              "targetBlank": true
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "victoriametrics-logs-datasource",
-            "uid": "${DS_VICTORIA_LOGS}"
-          },
-          "expr": "host:=hyperdrive entry:in(caddy-site,firewall-bouncer,ufw) | stats by (src_ip, country) count() if (action:=allowed) allowed, count() if (action:=blocked) blocked, min(_time) if (action:=allowed) first_allowed, max(_time) if (action:=blocked) last_blocked | filter allowed:>0 blocked:>0 | sort by (blocked desc) | limit 20",
-          "queryType": "instant",
-          "refId": "A"
-        }
-      ],
-      "options": {
-        "showHeader": true
-      },
-      "transformations": [
-        {
-          "id": "extractFields",
-          "options": {
-            "source": "Line",
-            "format": "json",
-            "replace": true,
-            "keepTime": false
-          }
-        },
-        {
-          "id": "convertFieldType",
-          "options": {
-            "conversions": [
-              {
-                "targetField": "allowed",
-                "destinationType": "number"
-              },
-              {
-                "targetField": "blocked",
-                "destinationType": "number"
-              }
-            ],
-            "fields": {}
-          }
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "_time": true,
-              "_stream_id": true,
-              "_stream": true,
-              "labels": true,
-              "Line": true,
-              "detected_level": true,
-              "id": true,
-              "tsNs": true,
-              "level": true
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": 26,
-      "type": "row",
-      "title": "Health",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 71,
-        "w": 24,
         "h": 1
       },
-      "panels": []
-    },
-    {
-      "id": 27,
-      "type": "stat",
-      "title": "Hyperdrive exporters up",
-      "description": "CrowdSec, firewall bouncer, Caddy and towonel scrape targets. Missing = no series.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 72,
-        "w": 8,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "noValue": "missing",
-          "mappings": [
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 21,
+          "type": "stat",
+          "title": "CrowdSec community list: last download",
+          "description": "cs_capi_last_pull_timestamp. The gauge is 0 after a CrowdSec restart until the next pull; the '> 0' filter turns that into 'no pull since restart' instead of 1970.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 63,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "dateTimeAsLocal",
+              "noValue": "no pull since restart",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
             {
-              "type": "value",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "(cs_capi_last_pull_timestamp{host=\"hyperdrive\"} > 0) * 1000",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 22,
+          "type": "stat",
+          "title": "CrowdSec community list: age",
+          "description": "Alert CrowdSecCapiStale fires above 2h. Shows 'no pull since restart' while the timestamp is 0.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 6,
+            "y": 63,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "no pull since restart",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 3600
+                  },
+                  {
+                    "color": "red",
+                    "value": 7200
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "time() - (cs_capi_last_pull_timestamp{host=\"hyperdrive\"} > 0)",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 23,
+          "type": "timeseries",
+          "title": "Community list decisions over time",
+          "description": "Active CAPI (community blocklist) decisions by scenario.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 63,
+            "w": 12,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "noValue": "missing",
+              "custom": {
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "spanNulls": false,
+                "showPoints": "never",
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum by (reason) (cs_active_decisions{host=\"hyperdrive\",origin=\"CAPI\"})",
+              "refId": "A",
+              "legendFormat": "{{reason}}"
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 24,
+          "type": "stat",
+          "title": "Geo-block feed age",
+          "description": "Alert HyperdriveGeoBlockStale fires above 9 days (timer runs weekly).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 68,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "missing",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 604800
+                  },
+                  {
+                    "color": "red",
+                    "value": 777600
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "time() - node_geo_block_last_success_timestamp_seconds{host=\"hyperdrive\"}",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 25,
+          "type": "stat",
+          "title": "Geo-block stale countries",
+          "description": "Countries that kept an old zone file after a failed download. Should be 0.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 6,
+            "y": 68,
+            "w": 6,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "noValue": "missing",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "node_geo_block_stale_countries{host=\"hyperdrive\"}",
+              "refId": "A",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 26,
+          "type": "table",
+          "title": "Geo-block feed age per country",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 68,
+            "w": 12,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "noValue": "missing"
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "time() - node_geo_block_country_last_success_timestamp_seconds{host=\"hyperdrive\"}",
+              "refId": "A",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "options": {
+            "showHeader": true,
+            "sortBy": [
+              {
+                "displayName": "Value",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "organize",
               "options": {
-                "0": {
-                  "text": "DOWN",
-                  "color": "red"
+                "excludeByName": {
+                  "Time": true,
+                  "__name__": true,
+                  "host": true,
+                  "instance": true,
+                  "job": true
                 },
-                "1": {
-                  "text": "UP",
-                  "color": "green"
+                "renameByName": {
+                  "Value": "age"
                 }
               }
             }
-          ],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "up{host=\"hyperdrive\",job=~\"crowdsec|crowdsec-firewall-bouncer|caddy|towonel-edge\"}",
-          "refId": "A",
-          "legendFormat": "{{job}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 28,
-      "type": "stat",
-      "title": "Journal puller and Vector",
-      "description": "Vector metrics scrape (ServiceMonitor) and the pod's availability. 'missing' until the app is deployed.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 72,
-        "w": 8,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "noValue": "missing",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DOWN",
-                  "color": "red"
-                },
-                "1": {
-                  "text": "UP",
-                  "color": "green"
-                }
-              }
-            }
-          ],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "up{namespace=\"observability\",job=\"hyperdrive-journal\"}",
-          "refId": "A",
-          "legendFormat": "vector /metrics",
-          "instant": true,
-          "range": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "kube_deployment_status_replicas_available{namespace=\"observability\",deployment=\"hyperdrive-journal\"} > bool 0",
-          "refId": "B",
-          "legendFormat": "puller pod ready",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "textMode": "value_and_name",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      }
-    },
-    {
-      "id": 29,
-      "type": "table",
-      "title": "Pull lag (newest hyperdrive log entry)",
-      "description": "Seconds between now and the newest entry from hyperdrive in VictoriaLogs. Quiet hosts can show a few minutes; hours means the puller or Vector is stuck.",
-      "datasource": {
-        "type": "victoriametrics-logs-datasource",
-        "uid": "${DS_VICTORIA_LOGS}"
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 72,
-        "w": 8,
-        "h": 5
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "noValue": "no logs",
-          "links": [
-            {
-              "title": "Newest hyperdrive logs",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3A%3Dhyperdrive%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
-              "targetBlank": true
-            }
           ]
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "victoriametrics-logs-datasource",
-            "uid": "${DS_VICTORIA_LOGS}"
-          },
-          "expr": "host:=hyperdrive | stats max(_time) last | math round((now() - last) / 1e9) lag_seconds | fields lag_seconds",
-          "queryType": "instant",
-          "refId": "A"
-        }
-      ],
-      "options": {
-        "showHeader": true
-      },
-      "transformations": [
-        {
-          "id": "extractFields",
-          "options": {
-            "source": "Line",
-            "format": "json",
-            "replace": true,
-            "keepTime": false
-          }
-        },
-        {
-          "id": "convertFieldType",
-          "options": {
-            "conversions": [
-              {
-                "targetField": "lag_seconds",
-                "destinationType": "number"
-              }
-            ],
-            "fields": {}
-          }
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "_time": true,
-              "_stream_id": true,
-              "_stream": true,
-              "labels": true,
-              "Line": true,
-              "detected_level": true,
-              "id": true,
-              "tsNs": true,
-              "level": true
-            }
-          }
         }
       ]
-    },
-    {
-      "id": 30,
-      "type": "timeseries",
-      "title": "CrowdSec parser ok / ko by source",
-      "description": "Parser ko means log lines CrowdSec could not parse (the Caddy detection input).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 77,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "noValue": "missing",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "spanNulls": false,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (source) (rate(cs_parser_hits_ok_total{host=\"hyperdrive\"}[$__rate_interval]))",
-          "refId": "A",
-          "legendFormat": "ok {{source}}"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (source) (rate(cs_parser_hits_ko_total{host=\"hyperdrive\"}[$__rate_interval]))",
-          "refId": "B",
-          "legendFormat": "ko {{source}}"
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 31,
-      "type": "timeseries",
-      "title": "Vector: events into VictoriaLogs and journal events dropped",
-      "description": "Vector internal metrics. 'discarded' includes the intentional drops of non-traffic journal lines.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 77,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "eps",
-          "noValue": "missing",
-          "custom": {
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "spanNulls": false,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum by (component_id) (rate(vector_component_sent_events_total{namespace=\"observability\",job=\"hyperdrive-journal\",component_id=~\"victoria_logs|inbound_metric\"}[$__rate_interval]))",
-          "refId": "A",
-          "legendFormat": "sent {{component_id}}"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "sum(rate(vector_component_discarded_events_total{namespace=\"observability\",job=\"hyperdrive-journal\"}[$__rate_interval]))",
-          "refId": "B",
-          "legendFormat": "discarded"
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 32,
-      "type": "row",
-      "title": "Logs",
-      "collapsed": false,
-      "gridPos": {
-        "x": 0,
-        "y": 86,
-        "w": 24,
-        "h": 1
-      },
-      "panels": []
     },
     {
       "id": 33,
-      "type": "logs",
-      "title": "Hyperdrive logs (VictoriaLogs)",
-      "description": "Latest enriched entries with country, asn and as_org fields. Open in Explore for full search.",
-      "datasource": {
-        "type": "victoriametrics-logs-datasource",
-        "uid": "${DS_VICTORIA_LOGS}"
-      },
+      "type": "row",
+      "title": "Pipeline health",
       "gridPos": {
         "x": 0,
-        "y": 87,
+        "y": 63,
         "w": 24,
-        "h": 9
+        "h": 1
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "noValue": "missing",
-          "links": [
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 28,
+          "type": "stat",
+          "title": "Hyperdrive exporters up",
+          "description": "CrowdSec, firewall bouncer, Caddy and towonel scrape targets. Missing = no series.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 64,
+            "w": 8,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "noValue": "missing",
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {
+                      "text": "DOWN",
+                      "color": "red"
+                    },
+                    "1": {
+                      "text": "UP",
+                      "color": "green"
+                    }
+                  }
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
             {
-              "title": "Open in Explore",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3A%3Dhyperdrive%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
-              "targetBlank": true
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "up{host=\"hyperdrive\",job=~\"crowdsec|crowdsec-firewall-bouncer|caddy|towonel-edge\"}",
+              "refId": "A",
+              "legendFormat": "{{job}}",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value_and_name",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 29,
+          "type": "stat",
+          "title": "Journal puller and Vector",
+          "description": "Vector metrics scrape (ServiceMonitor) and the pod's availability. 'missing' until the app is deployed.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 64,
+            "w": 8,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "noValue": "missing",
+              "mappings": [
+                {
+                  "type": "value",
+                  "options": {
+                    "0": {
+                      "text": "DOWN",
+                      "color": "red"
+                    },
+                    "1": {
+                      "text": "UP",
+                      "color": "green"
+                    }
+                  }
+                }
+              ],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 1
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "up{namespace=\"observability\",job=\"hyperdrive-journal\"}",
+              "refId": "A",
+              "legendFormat": "vector /metrics",
+              "instant": true,
+              "range": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "kube_deployment_status_replicas_available{namespace=\"observability\",deployment=\"hyperdrive-journal\"} > bool 0",
+              "refId": "B",
+              "legendFormat": "puller pod ready",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "textMode": "value_and_name",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "id": 30,
+          "type": "table",
+          "title": "Pull lag (newest hyperdrive log entry)",
+          "description": "Seconds between now and the newest entry from hyperdrive in VictoriaLogs. Quiet hosts can show a few minutes; hours means the puller or Vector is stuck.",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 64,
+            "w": 8,
+            "h": 5
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "noValue": "no logs",
+              "links": [
+                {
+                  "title": "Newest hyperdrive logs",
+                  "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%227c246f4c-8825-4775-88ba-9312d32af98e%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3A%3Dhyperdrive%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%227c246f4c-8825-4775-88ba-9312d32af98e%22}}%5D%2C%22range%22%3A{%22from%22%3A%22${__from}%22%2C%22to%22%3A%22${__to}%22}}}",
+                  "targetBlank": true
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "victoriametrics-logs-datasource",
+                "uid": "${DS_VICTORIA_LOGS}"
+              },
+              "expr": "host:=hyperdrive | stats max(_time) last | math round((now() - last) / 1e9) lag_seconds | fields lag_seconds",
+              "queryType": "instant",
+              "refId": "A"
+            }
+          ],
+          "options": {
+            "showHeader": true
+          },
+          "transformations": [
+            {
+              "id": "extractFields",
+              "options": {
+                "source": "Line",
+                "format": "json",
+                "replace": true,
+                "keepTime": false
+              }
+            },
+            {
+              "id": "convertFieldType",
+              "options": {
+                "conversions": [
+                  {
+                    "targetField": "lag_seconds",
+                    "destinationType": "number"
+                  }
+                ],
+                "fields": {}
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true,
+                  "_time": true,
+                  "_stream_id": true,
+                  "_stream": true,
+                  "labels": true,
+                  "Line": true,
+                  "detected_level": true,
+                  "id": true,
+                  "tsNs": true,
+                  "level": true
+                }
+              }
             }
           ]
         },
-        "overrides": []
+        {
+          "id": 31,
+          "type": "timeseries",
+          "title": "CrowdSec parser ok / ko by source",
+          "description": "Parser ko means log lines CrowdSec could not parse (the Caddy detection input).",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 69,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "noValue": "missing",
+              "custom": {
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "spanNulls": false,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum by (source) (rate(cs_parser_hits_ok_total{host=\"hyperdrive\"}[$__rate_interval]))",
+              "refId": "A",
+              "legendFormat": "ok {{source}}"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum by (source) (rate(cs_parser_hits_ko_total{host=\"hyperdrive\"}[$__rate_interval]))",
+              "refId": "B",
+              "legendFormat": "ko {{source}}"
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        },
+        {
+          "id": 32,
+          "type": "timeseries",
+          "title": "Vector: events into VictoriaLogs and journal events dropped",
+          "description": "Vector internal metrics. 'discarded' includes the intentional drops of non-traffic journal lines.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 69,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "eps",
+              "noValue": "missing",
+              "custom": {
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "spanNulls": false,
+                "showPoints": "never"
+              }
+            },
+            "overrides": []
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum by (component_id) (rate(vector_component_sent_events_total{namespace=\"observability\",job=\"hyperdrive-journal\",component_id=~\"victoria_logs|inbound_metric\"}[$__rate_interval]))",
+              "refId": "A",
+              "legendFormat": "sent {{component_id}}"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum(rate(vector_component_discarded_events_total{namespace=\"observability\",job=\"hyperdrive-journal\"}[$__rate_interval]))",
+              "refId": "B",
+              "legendFormat": "discarded"
+            }
+          ],
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "type": "row",
+      "title": "Logs",
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 35,
+      "type": "logs",
+      "title": "Traffic log",
+      "description": "Every allowed and blocked event, newest first, as one readable line: result, reason, source IP (country, network) → destination. Red = blocked, green = allowed, grey = harmless IPv6 noise. Follows the 'Result' and 'IP lookup' filters at the top; expand a line for all fields.",
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 24,
+        "h": 14
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
       },
       "targets": [
         {
@@ -1918,28 +3156,43 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "host:=hyperdrive | limit 100",
-          "queryType": "instant",
-          "refId": "A"
+          "expr": "host:in(hyperdrive,cluster) action:~`^($result)$` src_ip:~`^$ip\\b` | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | format \"<action>\" as level | replace (\"allowed\", \"info\") at level | replace (\"blocked\", \"error\") at level | format if (reason:=\"IPv6 link-local noise\") \"debug\" as level | format if (action:=blocked) \"BLOCKED  <reason>  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (action:=allowed) \"allowed  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (http_method:*) \"<_msg>  <http_method> <http_uri> → <http_status>\" as _msg | format if (entry:=cluster-site) \"<_msg>  → <http_status> (×<requests>)\" as _msg | sort by (_time desc) | limit 1000",
+          "refId": "A",
+          "queryType": "instant"
         }
       ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
       "options": {
         "showTime": true,
-        "wrapLogMessage": true,
+        "wrapLogMessage": false,
         "sortOrder": "Descending",
-        "enableLogDetails": true
-      }
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false
+      },
+      "links": [
+        {
+          "title": "Open in Explore",
+          "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20action:~%60%5E($result)$%60%20src_ip:~%60%5E$ip%5C%5Cb%60%20%7C%20format%20if%20(requests:%5C%22%5C%22)%20%5C%221%5C%22%20as%20requests%20%7C%20format%20if%20(entry:=firewall-bouncer)%20%5C%22CrowdSec%20blocklist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=firewall-bouncer%20country:in(RU,IL,IR,CN,KP,BY,CU))%20%5C%22Geo-block%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw)%20%5C%22Port%20not%20open%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw%20src_ip:fe80%2A)%20%5C%22IPv6%20link-local%20noise%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=0)%20%5C%22Not%20on%20IP%20allowlist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=401)%20%5C%22Bad%20credentials%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=403)%20%5C%22Forbidden%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ssh)%20%5C%22SSH%20login%20failed%5C%22%20as%20reason%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%5C%22%20as%20reason%20%7C%20format%20if%20(proto:%2A)%20%5C%22%3Cproto%3E%2F%3Cdst_port%3E%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=ssh)%20%5C%22ssh%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22cluster%20site%20(envoy-external)%5C%22%20as%20dest%20%7C%20format%20if%20(http_host:%2A)%20%5C%22%3Chttp_host%3E%5C%22%20as%20dest%20%7C%20replace%20(%5C%22:443%5C%22,%20%5C%22%5C%22)%20at%20dest%20%7C%20replace%20(%5C%22ICMP%2F%5C%22,%20%5C%22ICMP%5C%22)%20at%20dest%20%7C%20format%20%5C%22%3Caction%3E%5C%22%20as%20level%20%7C%20replace%20(%5C%22allowed%5C%22,%20%5C%22info%5C%22)%20at%20level%20%7C%20replace%20(%5C%22blocked%5C%22,%20%5C%22error%5C%22)%20at%20level%20%7C%20format%20if%20(reason:=%5C%22IPv6%20link-local%20noise%5C%22)%20%5C%22debug%5C%22%20as%20level%20%7C%20format%20if%20(action:=blocked)%20%5C%22BLOCKED%20%20%3Creason%3E%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(http_method:%2A)%20%5C%22%3C_msg%3E%20%20%3Chttp_method%3E%20%3Chttp_uri%3E%20%5Cu2192%20%3Chttp_status%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22%3C_msg%3E%20%20%5Cu2192%20%3Chttp_status%3E%20(%5Cu00d7%3Crequests%3E)%5C%22%20as%20_msg%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+          "targetBlank": true
+        }
+      ]
     },
     {
-      "id": 34,
+      "id": 36,
       "type": "text",
       "title": "Attribution",
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 96,
+        "y": 79,
         "w": 24,
-        "h": 3
+        "h": 2
       },
       "fieldConfig": {
         "defaults": {},
@@ -1949,6 +3202,16 @@
         "mode": "markdown",
         "content": "IP geolocation by [DB-IP](https://db-ip.com) (IP to Country Lite and IP to ASN Lite, CC BY 4.0). Country is derived from the source IP of each log line (for cluster sites: the envoy-external client IP); ASN is only in logs."
       }
+    }
+  ],
+  "links": [
+    {
+      "title": "Hyperdrive",
+      "type": "dashboards",
+      "tags": [
+        "hyperdrive"
+      ],
+      "asDropdown": true
     }
   ]
 }
