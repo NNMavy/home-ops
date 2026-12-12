@@ -441,8 +441,8 @@
     {
       "id": 9,
       "type": "geomap",
-      "title": "Requests by country (Caddy sites, bouncer drops, UFW, SSH)",
-      "description": "hyperdrive_inbound_total from the journal pipeline (DB-IP Lite country). Cluster sites via the tunnel are not included: envoy-external logs have no country (see the envoy panels below).",
+      "title": "Requests by country (Caddy sites, cluster sites, bouncer drops, UFW, SSH)",
+      "description": "hyperdrive_inbound_total (DB-IP Lite country). Cluster sites come from envoy-external access logs, read back from VictoriaLogs once a minute.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -460,7 +460,7 @@
           "links": [
             {
               "title": "Raw logs for this country",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3A%3Dhyperdrive%20country%3A%3D${__data.fields.country}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
+              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3Ain(hyperdrive%2Ccluster)%20country%3A%3D${__data.fields.country}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
               "targetBlank": true
             }
           ]
@@ -556,7 +556,7 @@
           "links": [
             {
               "title": "Raw logs for this country",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3A%3Dhyperdrive%20country%3A%3D${__data.fields.country}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
+              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22host%3Ain(hyperdrive%2Ccluster)%20country%3A%3D${__data.fields.country}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
               "targetBlank": true
             }
           ]
@@ -619,7 +619,7 @@
       "id": 11,
       "type": "timeseries",
       "title": "Allowed vs blocked by entry point",
-      "description": "entry: caddy-site, firewall-bouncer, ufw, ssh. Missing data is shown as missing, not 0.",
+      "description": "entry: caddy-site, cluster-site (envoy-external via the tunnel), firewall-bouncer, ufw, ssh. Missing data is shown as missing, not 0.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -895,7 +895,7 @@
       "id": 16,
       "type": "table",
       "title": "Cluster sites via tunnel: top client IPs (envoy-external)",
-      "description": "Public client IPs hitting cluster sites through the tunnel (envoy-external access logs). In-cluster and private addresses are excluded. No country: these logs don't go through the DB-IP pipeline.",
+      "description": "Public client IPs hitting cluster sites through the tunnel, with DB-IP country and AS. In-cluster and private addresses are excluded. Data starts when the envoy pipeline was deployed.",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "${DS_VICTORIA_LOGS}"
@@ -912,8 +912,8 @@
           "noValue": "no data",
           "links": [
             {
-              "title": "Raw envoy-external logs",
-              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22kubernetes.pod_labels.gateway.envoyproxy.io%2Fowning-gateway-name%3A%3Denvoy-external%20%5C%22x-forwarded-for%5C%22%3A%3D${__data.fields%5B%5C%22x-forwarded-for%5C%22%5D}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
+              "title": "Raw logs for this IP",
+              "url": "/explore?schemaVersion=1&panes={%22a%22%3A{%22datasource%22%3A%22${DS_VICTORIA_LOGS}%22%2C%22queries%22%3A%5B{%22refId%22%3A%22A%22%2C%22expr%22%3A%22kubernetes.pod_labels.gateway.envoyproxy.io%2Fowning-gateway-name%3A%3Denvoy-external%20%5C%22x-forwarded-for%5C%22%3A%3D${__data.fields.src_ip}%22%2C%22datasource%22%3A{%22type%22%3A%22victoriametrics-logs-datasource%22%2C%22uid%22%3A%22${DS_VICTORIA_LOGS}%22}}%5D%2C%22range%22%3A{%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22}}}",
               "targetBlank": true
             }
           ]
@@ -926,7 +926,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name:=envoy-external -\"x-forwarded-for\":ipv4_range(10.0.0.0/8) -\"x-forwarded-for\":ipv4_range(172.16.0.0/12) -\"x-forwarded-for\":ipv4_range(192.168.0.0/16) -\"x-forwarded-for\":ipv4_range(127.0.0.0/8) | stats by (\"x-forwarded-for\") count() requests | sort by (requests desc) | limit 15",
+          "expr": "host:=cluster entry:=cluster-site | stats by (src_ip, country, as_org) sum(requests) requests | sort by (requests desc) | limit 15",
           "queryType": "instant",
           "refId": "A"
         }
@@ -1947,7 +1947,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "IP geolocation by [DB-IP](https://db-ip.com) (IP to Country Lite and IP to ASN Lite, CC BY 4.0). Country is derived from the source IP of each log line; ASN is only in logs."
+        "content": "IP geolocation by [DB-IP](https://db-ip.com) (IP to Country Lite and IP to ASN Lite, CC BY 4.0). Country is derived from the source IP of each log line (for cluster sites: the envoy-external client IP); ASN is only in logs."
       }
     }
   ]
