@@ -488,8 +488,9 @@
           "zoom": 1.5
         },
         "basemap": {
-          "type": "default",
-          "name": "Basemap"
+          "type": "osm-standard",
+          "name": "Basemap",
+          "config": {}
         },
         "controls": {
           "showZoom": true,
@@ -551,7 +552,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "missing",
+          "noValue": "0",
           "links": [
             {
               "title": "Raw logs for this country",
@@ -894,7 +895,7 @@
       "id": 16,
       "type": "table",
       "title": "Cluster sites via tunnel: top client IPs (envoy-external)",
-      "description": "envoy-external access logs in VictoriaLogs. No country here: VictoriaLogs has no GeoIP pipe and the logs are not enriched yet (see PR). Private IPs are in-cluster/home clients.",
+      "description": "Public client IPs hitting cluster sites through the tunnel (envoy-external access logs). In-cluster and private addresses are excluded. No country: these logs don't go through the DB-IP pipeline.",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "${DS_VICTORIA_LOGS}"
@@ -925,22 +926,56 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name:=envoy-external | stats by (\"x-forwarded-for\") count() requests | sort by (requests desc) | limit 15",
+          "expr": "kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name:=envoy-external -\"x-forwarded-for\":ipv4_range(10.0.0.0/8) -\"x-forwarded-for\":ipv4_range(172.16.0.0/12) -\"x-forwarded-for\":ipv4_range(192.168.0.0/16) -\"x-forwarded-for\":ipv4_range(127.0.0.0/8) | stats by (\"x-forwarded-for\") count() requests | sort by (requests desc) | limit 15",
           "queryType": "instant",
           "refId": "A"
         }
       ],
       "options": {
-        "showHeader": true
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "requests",
+            "desc": true
+          }
+        ]
       },
       "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "requests",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
         {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true,
               "_time": true,
-              "_stream_id": true
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
             }
           }
         }
@@ -974,22 +1009,56 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name:=envoy-external | stats by (response_code) count() requests | sort by (requests desc) | limit 15",
+          "expr": "kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name:=envoy-external | format if (response_code:\"\") \"none\" as response_code | stats by (response_code) count() requests | sort by (requests desc) | limit 15",
           "queryType": "instant",
           "refId": "A"
         }
       ],
       "options": {
-        "showHeader": true
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "requests",
+            "desc": true
+          }
+        ]
       },
       "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "requests",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
         {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true,
               "_time": true,
-              "_stream_id": true
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
             }
           }
         }
@@ -1341,7 +1410,7 @@
       "id": 25,
       "type": "table",
       "title": "Bans hitting real users",
-      "description": "IPs that had successful Caddy requests and were blocked (bouncer, UFW or a refused request) later in the range. Empty is good. Set the time range to the period of interest.",
+      "description": "IPs with both successful Caddy requests and blocks (bouncer, UFW or a refused request) in the selected range. Compare first_allowed with last_blocked to see whether the block came after real use. Empty is good.",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "${DS_VICTORIA_LOGS}"
@@ -1372,7 +1441,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "host:=hyperdrive entry:in(caddy-site,firewall-bouncer,ufw) | stats by (src_ip) count() if (action:=allowed) allowed, count() if (action:=blocked) blocked, min(_time) if (action:=allowed) first_allowed, max(_time) if (action:=blocked) last_blocked | filter allowed:>0 | filter blocked:>0 | filter last_blocked:>first_allowed | sort by (blocked desc) | limit 20",
+          "expr": "host:=hyperdrive entry:in(caddy-site,firewall-bouncer,ufw) | stats by (src_ip, country) count() if (action:=allowed) allowed, count() if (action:=blocked) blocked, min(_time) if (action:=allowed) first_allowed, max(_time) if (action:=blocked) last_blocked | filter allowed:>0 blocked:>0 | sort by (blocked desc) | limit 20",
           "queryType": "instant",
           "refId": "A"
         }
@@ -1382,12 +1451,44 @@
       },
       "transformations": [
         {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "allowed",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "blocked",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true,
               "_time": true,
-              "_stream_id": true
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
             }
           }
         }
@@ -1604,7 +1705,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "host:=hyperdrive | stats max(_time) last | math (now() - last) / 1e9 lag_seconds",
+          "expr": "host:=hyperdrive | stats max(_time) last | math round((now() - last) / 1e9) lag_seconds | fields lag_seconds",
           "queryType": "instant",
           "refId": "A"
         }
@@ -1614,12 +1715,40 @@
       },
       "transformations": [
         {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "lag_seconds",
+                "destinationType": "number"
+              }
+            ],
+            "fields": {}
+          }
+        },
+        {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true,
               "_time": true,
-              "_stream_id": true
+              "_stream_id": true,
+              "_stream": true,
+              "labels": true,
+              "Line": true,
+              "detected_level": true,
+              "id": true,
+              "tsNs": true,
+              "level": true
             }
           }
         }

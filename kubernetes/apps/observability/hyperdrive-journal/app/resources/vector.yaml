@@ -48,6 +48,11 @@ transforms:
         if err != null {
           abort
         }
+        # IPv6 link-local (fe80::/10) is LAN chatter from the provider's
+        # network (e.g. multicast discovery), not inbound traffic.
+        if match(string!(src.ip), r'^(?i)fe[89ab][0-9a-f]:') {
+          abort
+        }
         .src_ip = src.ip
         dpt, err = parse_regex(msg, r'\bDPT=(?P<port>\d+)')
         if err == null {
