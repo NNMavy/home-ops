@@ -16,10 +16,10 @@ sources:
 enrichment_tables:
   dbip_asn:
     type: mmdb
-    path: ${GEOIP_DIR:-/geoip}/dbip-asn.mmdb
+    path: /geoip/dbip-asn.mmdb
   dbip_country:
     type: mmdb
-    path: ${GEOIP_DIR:-/geoip}/dbip-country.mmdb
+    path: /geoip/dbip-country.mmdb
 
 transforms:
   # journald entry -> common fields. Anything that is not inbound traffic is
