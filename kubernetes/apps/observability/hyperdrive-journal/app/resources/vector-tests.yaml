@@ -1,8 +1,9 @@
 ---
 # Offline unit tests for vector.yaml. Not mounted in the pod. Run from this
 # directory with a Vector binary (same version as the image) and the DB-IP
-# files in $GEOIP_DIR:
-#   GEOIP_DIR=/path/to/dbip vector test vector.yaml vector-tests.yaml
+# files in /geoip (vector.yaml uses literal paths; env interpolation in the
+# mmdb path does not resolve). Run with a copy pointing at a local dir:
+#   sed "s#/geoip/#/path/to/dbip/#" vector.yaml >/tmp/v.yaml && vector test /tmp/v.yaml vector-tests.yaml
 # 8.8.8.8 is Google (US, AS15169); 1.1.1.1 is Cloudflare (AU in DB-IP, AS13335).
 tests:
   - name: caddy-site allowed

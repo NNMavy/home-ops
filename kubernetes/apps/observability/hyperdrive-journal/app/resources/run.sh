@@ -35,8 +35,9 @@ trap term TERM INT
 
 # journal-remote exits when the getter ends (connection dropped, 401, ...).
 # Restart it after a pause; the getter resumes from the stored cursor.
+# Debian installs the binary outside PATH.
 while true; do
-  systemd-journal-remote \
+  /usr/lib/systemd/systemd-journal-remote \
     --split-mode=none \
     --output="$JOURNAL_DIR/hyperdrive.journal" \
     --getter='sh /scripts/getter.sh' &
