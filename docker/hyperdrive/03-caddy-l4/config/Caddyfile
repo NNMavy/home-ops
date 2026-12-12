@@ -35,7 +35,10 @@
 		}
 	}
 
+	# No HTTP/3: only 443/tcp is published and proxied by the layer4 app, so the
+	# default alt-svc h3=":8443" only sends clients to a UDP port UFW drops.
 	servers :8443 {
+		protocols h1 h2
 		listener_wrappers {
 			proxy_protocol {
 				timeout 2s
