@@ -78,12 +78,21 @@
 # JSON access log for every site, read by CrowdSec (host /var/log is mounted
 # read-only into the crowdsec container). Sites sit behind proxy_protocol, so
 # the logged client IP is the real one (#1306).
+# A second, differently named `log` block per site copies the same access log
+# to stdout; the container's journald logging driver (compose) makes it
+# queryable through systemd-journal-gatewayd (#1317). Caddy allows several
+# `log` directives per site when each has its own name; every one receives the
+# site's access log. The file logger above is unchanged for CrowdSec.
 (access_log) {
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 20MiB
 			roll_keep 5
 		}
+		format json
+	}
+	log journal {
+		output stdout
 		format json
 	}
 }
@@ -128,34 +137,50 @@ hyperdrive-metrics.codewalker.dev {
 		# Defense in depth: only the home egress IP, then Basic Auth (#1270).
 		@outside not remote_ip {$HOME_IP}
 		abort @outside
-		basic_auth {
-			{$METRICS_BASIC_AUTH_USERNAME} {$METRICS_BASIC_AUTH_HASH}
+
+		# Journal (systemd-journal-gatewayd on the host, #1317) with its own
+		# credential, not the metrics one. handle_path strips /journal so
+		# gatewayd sees /entries, /machine, /browse. flush_interval -1 keeps
+		# follow/streaming requests unbuffered.
+		handle_path /journal/* {
+			basic_auth {
+				{$JOURNAL_BASIC_AUTH_USERNAME} {$JOURNAL_BASIC_AUTH_HASH}
+			}
+			reverse_proxy 172.18.0.1:19531 {
+				flush_interval -1
+			}
 		}
-		handle /caddy/metrics {
-			metrics
-		}
-		handle /node-exporter/metrics {
-			rewrite * /metrics
-			reverse_proxy 172.18.0.1:9100
-		}
-		handle /firewall-bouncer/metrics {
-			rewrite * /metrics
-			reverse_proxy 172.18.0.1:60601
-		}
-		handle /crowdsec/metrics {
-			rewrite * /metrics
-			reverse_proxy crowdsec:6060
-		}
-		handle /towonel/metrics {
-			rewrite * /metrics
-			reverse_proxy towonel-hub:9092
-		}
-		handle /doco-cd/metrics {
-			rewrite * /metrics
-			reverse_proxy doco-cd:9120
-		}
+
 		handle {
-			respond 404
+			basic_auth {
+				{$METRICS_BASIC_AUTH_USERNAME} {$METRICS_BASIC_AUTH_HASH}
+			}
+			handle /caddy/metrics {
+				metrics
+			}
+			handle /node-exporter/metrics {
+				rewrite * /metrics
+				reverse_proxy 172.18.0.1:9100
+			}
+			handle /firewall-bouncer/metrics {
+				rewrite * /metrics
+				reverse_proxy 172.18.0.1:60601
+			}
+			handle /crowdsec/metrics {
+				rewrite * /metrics
+				reverse_proxy crowdsec:6060
+			}
+			handle /towonel/metrics {
+				rewrite * /metrics
+				reverse_proxy towonel-hub:9092
+			}
+			handle /doco-cd/metrics {
+				rewrite * /metrics
+				reverse_proxy doco-cd:9120
+			}
+			handle {
+				respond 404
+			}
 		}
 	}
 }

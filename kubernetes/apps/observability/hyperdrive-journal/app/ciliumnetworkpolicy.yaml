@@ -1,0 +1,58 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hyperdrive-journal
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: hyperdrive-journal
+  # DNS is allowed cluster-wide (allow-dns-egress). The pod carries the
+  # block-all label, so everything else has to be listed here.
+  egress:
+    # The /journal route on hyperdrive (home IP only + Basic Auth).
+    - toFQDNs:
+        - matchName: hyperdrive-metrics.codewalker.dev
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # Debian mirror, only for the apt install at container start. Drop this
+    # rule once the tools come from a prebuilt image.
+    - toFQDNs:
+        - matchName: deb.debian.org
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
+    # DB-IP Lite databases (init container and the daily refresh sidecar).
+    - toFQDNs:
+        - matchName: download.db-ip.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # Vector -> VictoriaLogs JSON line insert.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: victoria-logs-single
+            app: server
+      toPorts:
+        - ports:
+            - port: "9428"
+              protocol: TCP
+  ingress:
+    # Prometheus scrape (ServiceMonitor) of Vector's exporter.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/instance: kube-prometheus-stack
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9598"
+              protocol: TCP

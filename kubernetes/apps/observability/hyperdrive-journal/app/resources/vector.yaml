@@ -1,0 +1,157 @@
+---
+data_dir: /var/lib/vector
+
+sources:
+  journal:
+    type: journald
+    # The file written by systemd-journal-remote in the puller container.
+    journal_directory: /journal
+    # Vector's journalctl (Debian trixie, systemd 257) can't read all boots
+    # (`current_boot_only: false` is rejected for systemd 250-257), so this
+    # stays true: it follows hyperdrive's current boot.
+    current_boot_only: true
+  vector_metrics:
+    type: internal_metrics
+
+enrichment_tables:
+  dbip_asn:
+    type: mmdb
+    path: ${GEOIP_DIR:-/geoip}/dbip-asn.mmdb
+  dbip_country:
+    type: mmdb
+    path: ${GEOIP_DIR:-/geoip}/dbip-country.mmdb
+
+transforms:
+  # journald entry -> common fields. Anything that is not inbound traffic is
+  # aborted (dropped).
+  classify:
+    type: remap
+    inputs: [journal]
+    drop_on_abort: true
+    source: |
+      msg = string(.message) ?? ""
+      ident = string(.SYSLOG_IDENTIFIER) ?? ""
+      transport = string(._TRANSPORT) ?? ""
+
+      if transport == "kernel" {
+        if contains(msg, "[UFW BLOCK]") {
+          .entry = "ufw"
+          .service = "ufw"
+        } else if starts_with(msg, "crowdsec: ") {
+          .entry = "firewall-bouncer"
+          .service = "crowdsec-firewall-bouncer"
+        } else {
+          abort
+        }
+        .action = "blocked"
+        src, err = parse_regex(msg, r'\bSRC=(?P<ip>[0-9a-fA-F:.]+)')
+        if err != null {
+          abort
+        }
+        .src_ip = src.ip
+        dpt, err = parse_regex(msg, r'\bDPT=(?P<port>\d+)')
+        if err == null {
+          .dst_port = to_int(dpt.port) ?? null
+        }
+        proto, err = parse_regex(msg, r'\bPROTO=(?P<proto>\w+)')
+        if err == null {
+          .proto = proto.proto
+        }
+      } else if ident == "caddy-l4" {
+        # Docker's journald driver tags the container `caddy-l4`. Only the
+        # JSON access log copy is wanted, not Caddy's own application log.
+        c, err = parse_json(msg)
+        if err != null || !is_object(c) {
+          abort
+        }
+        if !starts_with(string(c.logger) ?? "", "http.log.access") {
+          abort
+        }
+        ip = string(c.request.client_ip) ?? string(c.request.remote_ip) ?? ""
+        if ip == "" {
+          abort
+        }
+        status = to_int(c.status) ?? 0
+        .entry = "caddy-site"
+        .service = "caddy-l4"
+        .src_ip = ip
+        .http_status = status
+        .http_host = string(c.request.host) ?? null
+        .http_method = string(c.request.method) ?? null
+        .http_uri = string(c.request.uri) ?? null
+        # 401/403 are refusals by the site (Basic Auth, matchers); status 0 is
+        # a connection Caddy aborted (`abort @outside`).
+        .action = if status == 0 || status == 401 || status == 403 { "blocked" } else { "allowed" }
+      } else if starts_with(ident, "sshd") {
+        .entry = "ssh"
+        .service = "sshd"
+        ok, err = parse_regex(msg, r'^Accepted \S+ for \S+ from (?P<ip>[0-9a-fA-F:.]+) port')
+        if err == null {
+          .action = "allowed"
+          .src_ip = ok.ip
+        } else {
+          bad, err = parse_regex(msg, r'^(?:Failed \S+ for (?:invalid user )?\S+ from|Invalid user \S+ from|(?:Connection closed by|Disconnected from) (?:invalid|authenticating) user \S+) (?P<ip>[0-9a-fA-F:.]+) port')
+          if err != null {
+            abort
+          }
+          .action = "blocked"
+          .src_ip = bad.ip
+        }
+      } else {
+        abort
+      }
+
+  # IP -> country (DB-IP Lite) and ASN. Unknown or private addresses get
+  # country "unknown", which keeps the metric label set small and fixed.
+  geo:
+    type: remap
+    inputs: [classify]
+    source: |
+      .country = "unknown"
+      c, err = get_enrichment_table_record("dbip_country", {"ip": .src_ip})
+      if err == null {
+        .country = string(c.country.iso_code) ?? "unknown"
+      }
+      a, err = get_enrichment_table_record("dbip_asn", {"ip": .src_ip})
+      if err == null {
+        .asn = to_int(a.autonomous_system_number) ?? null
+        .as_org = string(a.autonomous_system_organization) ?? null
+      }
+
+  # Counter with country x entry x action only (no ip or asn labels).
+  inbound_metric:
+    type: log_to_metric
+    inputs: [geo]
+    metrics:
+      - type: counter
+        field: entry
+        name: hyperdrive_inbound_total
+        kind: incremental
+        tags:
+          action: "{{ action }}"
+          country: "{{ country }}"
+          entry: "{{ entry }}"
+
+sinks:
+  victoria_logs:
+    type: http
+    inputs: [geo]
+    uri: http://victoria-logs-server.observability.svc.cluster.local:9428/insert/jsonline?_msg_field=message&_stream_fields=host,entry&_time_field=timestamp
+    method: post
+    compression: gzip
+    framing:
+      method: newline_delimited
+    encoding:
+      codec: json
+    request:
+      headers:
+        Content-Type: application/stream+json
+    batch:
+      timeout_secs: 5
+  prometheus:
+    type: prometheus_exporter
+    inputs: [inbound_metric, vector_metrics]
+    address: 0.0.0.0:9598
+    # Never expire series: a counter idle for a minute must not vanish, or
+    # increase() would lose it.
+    flush_period_secs: 0
