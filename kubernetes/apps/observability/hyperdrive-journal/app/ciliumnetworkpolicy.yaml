@@ -28,6 +28,31 @@ spec:
               protocol: TCP
             - port: "443"
               protocol: TCP
-  # TODO(#1317 4/6): add a toEndpoints egress rule for the Vector sidecar to
-  # victoria-logs (like grafana-mcp) and ingress from Prometheus for the
-  # Vector metrics port.
+    # DB-IP Lite databases (init container and the daily refresh sidecar).
+    - toFQDNs:
+        - matchName: download.db-ip.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # Vector -> VictoriaLogs JSON line insert.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: victoria-logs-single
+            app: server
+      toPorts:
+        - ports:
+            - port: "9428"
+              protocol: TCP
+  ingress:
+    # Prometheus scrape (ServiceMonitor) of Vector's exporter.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/instance: kube-prometheus-stack
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9598"
+              protocol: TCP

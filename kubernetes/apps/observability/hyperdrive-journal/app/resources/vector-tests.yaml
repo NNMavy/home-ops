@@ -1,0 +1,213 @@
+---
+# Offline unit tests for vector.yaml. Not mounted in the pod. Run from this
+# directory with a Vector binary (same version as the image) and the DB-IP
+# files in $GEOIP_DIR:
+#   GEOIP_DIR=/path/to/dbip vector test vector.yaml vector-tests.yaml
+# 8.8.8.8 is Google (US, AS15169); 1.1.1.1 is Cloudflare (AU in DB-IP, AS13335).
+tests:
+  - name: caddy-site allowed
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          SYSLOG_IDENTIFIER: caddy-l4
+          host: hyperdrive
+          message: '{"level":"info","ts":1.7e9,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"172.18.0.2","client_ip":"8.8.8.8","proto":"HTTP/2.0","method":"GET","host":"hyperdrive-gatus.codewalker.dev","uri":"/api/v1/endpoints/statuses"},"status":200}'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.entry, "caddy-site")
+              assert_eq!(.action, "allowed")
+              assert_eq!(.src_ip, "8.8.8.8")
+              assert_eq!(.country, "US")
+              assert_eq!(.asn, 15169)
+              assert_eq!(.as_org, "Google LLC")
+              assert_eq!(.http_host, "hyperdrive-gatus.codewalker.dev")
+              assert_eq!(.http_status, 200)
+              assert_eq!(.service, "caddy-l4")
+
+  - name: caddy-site blocked (abort, status 0)
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          SYSLOG_IDENTIFIER: caddy-l4
+          host: hyperdrive
+          message: '{"level":"info","logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"172.18.0.2","client_ip":"1.1.1.1","method":"GET","host":"hyperdrive-metrics.codewalker.dev","uri":"/"},"status":0}'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.entry, "caddy-site")
+              assert_eq!(.action, "blocked")
+              assert_eq!(.src_ip, "1.1.1.1")
+              assert_eq!(.country, "AU")
+
+  - name: caddy-site blocked (401)
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          SYSLOG_IDENTIFIER: caddy-l4
+          message: '{"logger":"http.log.access.log0","request":{"remote_ip":"8.8.8.8","host":"x.codewalker.dev"},"status":401}'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.action, "blocked")
+              assert_eq!(.src_ip, "8.8.8.8")
+
+  - name: caddy non-access log dropped
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          SYSLOG_IDENTIFIER: caddy-l4
+          message: '{"level":"info","logger":"tls.obtain","msg":"certificate obtained successfully"}'
+    no_outputs_from: [geo]
+
+  - name: firewall-bouncer drop
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          host: hyperdrive
+          message: 'crowdsec: IN=eth0 OUT= MAC=aa:bb SRC=8.8.8.8 DST=203.0.113.5 LEN=60 TOS=0x00 PROTO=TCP SPT=40000 DPT=443 WINDOW=64240 SYN'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.entry, "firewall-bouncer")
+              assert_eq!(.action, "blocked")
+              assert_eq!(.src_ip, "8.8.8.8")
+              assert_eq!(.country, "US")
+              assert_eq!(.dst_port, 443)
+              assert_eq!(.proto, "TCP")
+
+  - name: ufw block
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          host: hyperdrive
+          message: '[UFW BLOCK] IN=eth0 OUT= MAC=aa:bb SRC=1.1.1.1 DST=203.0.113.5 LEN=44 PROTO=UDP SPT=5000 DPT=51820 LEN=24'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.entry, "ufw")
+              assert_eq!(.action, "blocked")
+              assert_eq!(.src_ip, "1.1.1.1")
+              assert_eq!(.country, "AU")
+              assert_eq!(.dst_port, 51820)
+
+  - name: other kernel line dropped
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          message: 'Out of memory: Killed process 1234 (foo)'
+    no_outputs_from: [geo]
+
+  - name: ssh accepted
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: syslog
+          SYSLOG_IDENTIFIER: sshd
+          message: 'Accepted publickey for ubuntu from 8.8.8.8 port 51234 ssh2: ED25519 SHA256:abc'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.entry, "ssh")
+              assert_eq!(.action, "allowed")
+              assert_eq!(.src_ip, "8.8.8.8")
+
+  - name: ssh failed
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: syslog
+          SYSLOG_IDENTIFIER: sshd
+          message: 'Failed password for invalid user admin from 1.1.1.1 port 4444 ssh2'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.entry, "ssh")
+              assert_eq!(.action, "blocked")
+              assert_eq!(.src_ip, "1.1.1.1")
+
+  - name: ssh invalid user
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: syslog
+          SYSLOG_IDENTIFIER: sshd-session
+          message: 'Invalid user oracle from 8.8.8.8 port 2222'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.action, "blocked")
+              assert_eq!(.src_ip, "8.8.8.8")
+
+  - name: sshd noise dropped
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: syslog
+          SYSLOG_IDENTIFIER: sshd
+          message: 'Server listening on 0.0.0.0 port 22.'
+    no_outputs_from: [geo]
+
+  - name: private address gets country unknown
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          message: '[UFW BLOCK] IN=eth0 SRC=10.1.2.3 DST=203.0.113.5 PROTO=TCP DPT=22'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.country, "unknown")
+              assert!(!exists(.asn))
+
+  - name: metric has only country, entry and action tags
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          message: '[UFW BLOCK] IN=eth0 SRC=8.8.8.8 DST=203.0.113.5 PROTO=TCP DPT=22'
+    outputs:
+      - extract_from: inbound_metric
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.name, "hyperdrive_inbound_total")
+              assert_eq!(.tags, {"action": "blocked", "country": "US", "entry": "ufw"})

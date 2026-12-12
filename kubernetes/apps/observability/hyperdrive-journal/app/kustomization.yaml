@@ -10,8 +10,10 @@ resources:
 configMapGenerator:
   - name: hyperdrive-journal-scripts
     files:
+      - geoip.sh=./resources/geoip.sh
       - getter.sh=./resources/getter.sh
       - run.sh=./resources/run.sh
+      - vector.yaml=./resources/vector.yaml
 generatorOptions:
   disableNameSuffixHash: true
   annotations:

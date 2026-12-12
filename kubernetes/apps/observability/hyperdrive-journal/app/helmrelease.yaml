@@ -21,7 +21,48 @@ spec:
             app.kubernetes.io/instance: hyperdrive-journal
             app.kubernetes.io/name: hyperdrive-journal
             egress.policy.home.arpa/block-all: "true"
+        initContainers:
+          # First download of the DB-IP Lite databases, so Vector never starts
+          # without them.
+          geoip:
+            image:
+              repository: docker.io/curlimages/curl
+              tag: 8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+            command:
+              - sh
+              - /scripts/geoip.sh
+              - once
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]
+              readOnlyRootFilesystem: true
         containers:
+          geoip-refresh:
+            image:
+              repository: docker.io/curlimages/curl
+              tag: 8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+            command:
+              - sh
+              - /scripts/geoip.sh
+              - loop
+            resources:
+              requests:
+                cpu: 5m
+                memory: 16Mi
+              limits:
+                memory: 128Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]
+              readOnlyRootFilesystem: true
           puller:
             image:
               repository: docker.io/library/debian
@@ -37,8 +78,41 @@ spec:
                 memory: 256Mi
             securityContext:
               allowPrivilegeEscalation: false
-    # TODO(#1317 4/6): add a Vector container next to `puller`. It mounts the
-    # `journal` volume read-only and reads it with journal_directory: /journal.
+          vector:
+            image:
+              repository: docker.io/timberio/vector
+              tag: 0.63.0-debian@sha256:66a72f7c2ba5e0a8a188cf8d5ea50eb7f9802b24150190fed33e577eb60bba54
+            args:
+              - --config
+              - /etc/vector/vector.yaml
+              # Reloads the DB-IP enrichment tables when geoip-refresh replaces
+              # a file.
+              - --watch-config
+            env:
+              VECTOR_LOG: info
+            resources:
+              requests:
+                cpu: 20m
+                memory: 96Mi
+              limits:
+                memory: 512Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+    service:
+      app:
+        controller: hyperdrive-journal
+        ports:
+          metrics:
+            port: 9598
+    serviceMonitor:
+      app:
+        serviceName: hyperdrive-journal
+        endpoints:
+          - port: metrics
+            scheme: http
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 10s
     persistence:
       curl-auth:
         type: emptyDir
@@ -47,6 +121,17 @@ spec:
           hyperdrive-journal:
             puller:
               - path: /run/curl
+      geoip:
+        type: emptyDir
+        advancedMounts:
+          hyperdrive-journal:
+            geoip:
+              - path: /geoip
+            geoip-refresh:
+              - path: /geoip
+            vector:
+              - path: /geoip
+                readOnly: true
       journal:
         type: persistentVolumeClaim
         accessMode: ReadWriteOnce
@@ -56,13 +141,30 @@ spec:
           hyperdrive-journal:
             puller:
               - path: /journal
+            vector:
+              - path: /journal
+                readOnly: true
+              # Vector's journald checkpoint lives on the PVC, so a restart
+              # resumes instead of re-reading the whole retention window.
+              - path: /var/lib/vector
+                subPath: vector
       scripts:
         type: configMap
         name: hyperdrive-journal-scripts
         advancedMounts:
           hyperdrive-journal:
+            geoip:
+              - path: /scripts
+                readOnly: true
+            geoip-refresh:
+              - path: /scripts
+                readOnly: true
             puller:
               - path: /scripts
+                readOnly: true
+            vector:
+              - path: /etc/vector/vector.yaml
+                subPath: vector.yaml
                 readOnly: true
       secret:
         type: secret
