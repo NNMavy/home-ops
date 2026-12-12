@@ -183,6 +183,15 @@ tests:
           message: 'Server listening on 0.0.0.0 port 22.'
     no_outputs_from: [geo]
 
+  - name: ufw ipv6 link-local dropped
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          message: '[UFW BLOCK] IN=ens16 OUT= SRC=fe80:0000:0000:0000:f816:3eff:fe40:475b DST=ff02:0000:0000:0000:0000:0000:0000:0001 PROTO=UDP SPT=5678 DPT=5678'
+    no_outputs_from: [geo]
+
   - name: private address gets country unknown
     inputs:
       - insert_at: classify
