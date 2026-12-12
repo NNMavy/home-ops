@@ -147,17 +147,6 @@ spec:
     matchLabels:
       dashboards: grafana
 ---
-# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanafolder_v1beta1.json
-apiVersion: grafana.integreatly.org/v1beta1
-kind: GrafanaFolder
-metadata:
-  name: hyperdrive-traffic
-spec:
-  instanceSelector:
-    matchLabels:
-      dashboards: grafana
-  title: Hyperdrive traffic
----
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanadashboard_v1beta1.json
 apiVersion: grafana.integreatly.org/v1beta1
 kind: GrafanaDashboard
@@ -173,7 +162,7 @@ spec:
       inputName: DS_PROMETHEUS
     - datasourceName: victoria-logs
       inputName: DS_VICTORIA_LOGS
-  folderRef: hyperdrive-traffic
+  folderRef: hyperdrive
   instanceSelector:
     matchLabels:
       dashboards: grafana
