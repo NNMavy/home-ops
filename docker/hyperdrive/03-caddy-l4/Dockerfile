@@ -1,7 +1,7 @@
 # Caddy with layer4 (TCP/SNI proxy) and the OVH DNS provider (ACME DNS-01).
 # Built on the host by Doco-CD (registry.codewalker.dev is not resolvable from hyperdrive).
 # caddy-l4 has no release since v0.1.3, so it is pinned to a master commit (2026-12-03).
-FROM docker.io/library/caddy:2.11.9-builder@sha256:8e55b867a920d1aa86d7889e73a4e06740443d6d8d7c85580f648af860c6169c AS builder
+FROM docker.io/library/caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS builder
 RUN xcaddy build \
     --with github.com/mholt/caddy-l4@83261eddca6a4a20bcdb8790f6393d9e6f140abf \
     --with github.com/caddy-dns/ovh@v1.1.1
