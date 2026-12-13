@@ -29,7 +29,7 @@ spec:
             "matchHost": "https://registry.codewalker.dev/"
           }
         ]
-  image: ghcr.io/renovatebot/renovate:45.17.1
+  image: ghcr.io/renovatebot/renovate:45.32.4
   parallelism: 5
   provider:
     name: forgejo
