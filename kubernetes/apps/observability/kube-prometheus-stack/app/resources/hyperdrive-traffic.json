@@ -3139,7 +3139,7 @@
       "id": 37,
       "type": "logs",
       "title": "Firewall log (CrowdSec blocklist, UFW)",
-      "description": "Packets dropped by hyperdrive's firewall before they reach any service: CrowdSec blocklist and geo-block drops (firewall-bouncer) and closed-port drops (UFW). Grey = harmless IPv6 link-local noise. Follows the 'Result' and 'IP lookup' filters; expand a line for all fields.",
+      "description": "Packets dropped by hyperdrive's firewall before they reach any service: CrowdSec blocklist and geo-block drops (firewall-bouncer) and closed-port drops (UFW). Grey = harmless IPv6 link-local noise. Only blocked events exist here, so it's empty when Result = Allowed. Follows the 'Result' and 'IP lookup' filters; expand a line for all fields.",
       "gridPos": {
         "x": 0,
         "y": 65,
