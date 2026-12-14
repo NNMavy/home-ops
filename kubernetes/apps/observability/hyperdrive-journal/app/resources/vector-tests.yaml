@@ -231,6 +231,7 @@ tests:
           response_code: '200'
           requests: '7'
           timestamp: '2026-12-12T10:07:27.212809886Z'
+          # Mixed case and a port on purpose: http_host is lowercased, port stripped.
           '":authority"': 'Authentik.codewalker.dev:443'
     outputs:
       - extract_from: geo
@@ -275,6 +276,8 @@ tests:
           response_code: '200'
           requests: '1'
           '":authority"': 'zipline.codewalker.dev'
+      # Second event: a different client IP is how the condition below tells
+      # the two events apart.
       - insert_at: envoy_classify
         type: log
         log_fields:
@@ -292,6 +295,29 @@ tests:
               } else {
                 assert!(!exists(.http_host))
               }
+
+  - name: envoy-external IPv6 literal host keeps its brackets, port stripped
+    inputs:
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          x-forwarded-for: '8.8.8.8'
+          response_code: '200'
+          requests: '1'
+          '":authority"': '[2001:DB8::1]:443'
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          x-forwarded-for: '8.8.4.4'
+          response_code: '200'
+          requests: '1'
+          '":authority"': '[2001:db8::1]'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.http_host, "[2001:db8::1]")
 
   - name: envoy-external row without a client ip dropped
     inputs:
