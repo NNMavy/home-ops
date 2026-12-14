@@ -14,7 +14,7 @@ sources:
     type: internal_metrics
   # Cluster sites behind the tunnel: envoy-external access logs are already in
   # VictoriaLogs (victoria-logs-collector). Once a minute, read back the
-  # previous full minute as one row per client IP and status, then run those
+  # previous full minute as one row per client IP, status and host, then run those
   # rows through the same DB-IP lookup. Windows are aligned to whole minutes
   # and end a minute in the past (ingest lag is ~10s), so each request is
   # counted once. A failed or missed scrape loses that minute.
@@ -31,7 +31,7 @@ sources:
           end = now_s - mod(now_s, 60) - 60
           s = format_timestamp!(from_unix_timestamp!(end - 60), "%Y-%m-%dT%H:%M:%SZ")
           e = format_timestamp!(from_unix_timestamp!(end), "%Y-%m-%dT%H:%M:%SZ")
-          "_time:[" + s + ", " + e + ") kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name:=envoy-external -\"x-forwarded-for\":ipv4_range(10.0.0.0/8) -\"x-forwarded-for\":ipv4_range(172.16.0.0/12) -\"x-forwarded-for\":ipv4_range(192.168.0.0/16) -\"x-forwarded-for\":ipv4_range(127.0.0.0/8) | stats by (\"x-forwarded-for\", response_code) count() requests, max(_time) timestamp"
+          "_time:[" + s + ", " + e + ") kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name:=envoy-external -\"x-forwarded-for\":ipv4_range(10.0.0.0/8) -\"x-forwarded-for\":ipv4_range(172.16.0.0/12) -\"x-forwarded-for\":ipv4_range(192.168.0.0/16) -\"x-forwarded-for\":ipv4_range(127.0.0.0/8) | stats by (\"x-forwarded-for\", \":authority\", response_code) count() requests, max(_time) timestamp"
     decoding:
       codec: json
     framing:
@@ -147,6 +147,9 @@ transforms:
       }
       status = to_int(.response_code) ?? 0
       count = to_int(.requests) ?? 1
+      # Host the client asked for; empty when envoy logged no :authority.
+      host = downcase(string(get(., [":authority"]) ?? "") ?? "")
+      host = strip_whitespace(replace(host, r':[0-9]+$', ""))
       ts = parse_timestamp(string(.timestamp) ?? "", "%+") ?? now()
       action = "allowed"
       if status == 0 || status == 401 || status == 403 {
@@ -161,7 +164,12 @@ transforms:
       .src_ip = ip
       .http_status = status
       .requests = count
-      .message = "envoy-external " + ip + " status " + to_string(status) + " requests " + to_string(count)
+      msg_host = ""
+      if host != "" {
+        .http_host = host
+        msg_host = host + " "
+      }
+      .message = "envoy-external " + ip + " " + msg_host + "status " + to_string(status) + " requests " + to_string(count)
 
   # IP -> country (DB-IP Lite) and ASN. Unknown or private addresses get
   # country "unknown", which keeps the metric label set small and fixed.
