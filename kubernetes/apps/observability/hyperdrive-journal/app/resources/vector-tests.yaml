@@ -231,12 +231,15 @@ tests:
           response_code: '200'
           requests: '7'
           timestamp: '2026-12-12T10:07:27.212809886Z'
+          '":authority"': 'Authentik.codewalker.dev:443'
     outputs:
       - extract_from: geo
         conditions:
           - type: vrl
             source: |
               assert_eq!(.host, "cluster")
+              assert_eq!(.http_host, "authentik.codewalker.dev")
+              assert_eq!(.message, "envoy-external 8.8.8.8 authentik.codewalker.dev status 200 requests 7")
               assert_eq!(.entry, "cluster-site")
               assert_eq!(.action, "allowed")
               assert_eq!(.src_ip, "8.8.8.8")
@@ -260,6 +263,35 @@ tests:
             source: |
               assert_eq!(.action, "blocked")
               assert_eq!(.src_ip, "1.1.1.1")
+              assert!(!exists(.http_host))
+              assert_eq!(.message, "envoy-external 1.1.1.1 status 403 requests 2")
+
+  - name: envoy-external host without a port is kept, empty host is ignored
+    inputs:
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          x-forwarded-for: '8.8.8.8'
+          response_code: '200'
+          requests: '1'
+          '":authority"': 'zipline.codewalker.dev'
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          x-forwarded-for: '8.8.4.4'
+          response_code: '200'
+          requests: '1'
+          '":authority"': ''
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              if .src_ip == "8.8.8.8" {
+                assert_eq!(.http_host, "zipline.codewalker.dev")
+              } else {
+                assert!(!exists(.http_host))
+              }
 
   - name: envoy-external row without a client ip dropped
     inputs:
