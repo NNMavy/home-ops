@@ -896,7 +896,7 @@
       "id": 10,
       "type": "table",
       "title": "Allowed: by destination",
-      "description": "Site that served the request. Cluster sites are a single row for now: the envoy read-back doesn't carry the hostname yet.",
+      "description": "Site that served the request. Cluster apps show by hostname; rows from before the envoy hostname change show as 'cluster site (envoy-external)'.",
       "gridPos": {
         "x": 0,
         "y": 14,
@@ -3136,15 +3136,15 @@
       "panels": []
     },
     {
-      "id": 35,
+      "id": 37,
       "type": "logs",
-      "title": "Traffic log",
-      "description": "Every allowed and blocked event, newest first, as one readable line: result, reason, source IP (country, network) → destination. Red = blocked, green = allowed, grey = harmless IPv6 noise. Follows the 'Result' and 'IP lookup' filters at the top; expand a line for all fields.",
+      "title": "Firewall log (CrowdSec blocklist, UFW)",
+      "description": "Packets dropped by hyperdrive's firewall before they reach any service: CrowdSec blocklist and geo-block drops (firewall-bouncer) and closed-port drops (UFW). Grey = harmless IPv6 link-local noise. Only blocked events exist here, so it's empty when Result = Allowed. Follows the 'Result' and 'IP lookup' filters; expand a line for all fields.",
       "gridPos": {
         "x": 0,
         "y": 65,
         "w": 24,
-        "h": 14
+        "h": 12
       },
       "datasource": {
         "type": "victoriametrics-logs-datasource",
@@ -3156,7 +3156,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "host:in(hyperdrive,cluster) action:~`^($result)$` src_ip:~`^$ip\\b` | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | format \"<action>\" as level | replace (\"allowed\", \"info\") at level | replace (\"blocked\", \"error\") at level | format if (reason:=\"IPv6 link-local noise\") \"debug\" as level | format if (action:=blocked) \"BLOCKED  <reason>  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (action:=allowed) \"allowed  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (http_method:*) \"<_msg>  <http_method> <http_uri> → <http_status>\" as _msg | format if (entry:=cluster-site) \"<_msg>  → <http_status> (×<requests>)\" as _msg | sort by (_time desc) | limit 1000",
+          "expr": "host:in(hyperdrive,cluster) action:~`^($result)$` src_ip:~`^$ip\\b` entry:in(firewall-bouncer,ufw) | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | format \"<action>\" as level | replace (\"allowed\", \"info\") at level | replace (\"blocked\", \"error\") at level | format if (reason:=\"IPv6 link-local noise\") \"debug\" as level | format if (action:=blocked) \"BLOCKED  <reason>  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (action:=allowed) \"allowed  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (http_method:*) \"<_msg>  <http_method> <http_uri> → <http_status>\" as _msg | format if (entry:=cluster-site) \"<_msg>  → <http_status> (×<requests>)\" as _msg | sort by (_time desc) | limit 1000",
           "refId": "A",
           "queryType": "instant"
         }
@@ -3178,7 +3178,151 @@
       "links": [
         {
           "title": "Open in Explore",
-          "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20action:~%60%5E($result)$%60%20src_ip:~%60%5E$ip%5C%5Cb%60%20%7C%20format%20if%20(requests:%5C%22%5C%22)%20%5C%221%5C%22%20as%20requests%20%7C%20format%20if%20(entry:=firewall-bouncer)%20%5C%22CrowdSec%20blocklist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=firewall-bouncer%20country:in(RU,IL,IR,CN,KP,BY,CU))%20%5C%22Geo-block%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw)%20%5C%22Port%20not%20open%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw%20src_ip:fe80%2A)%20%5C%22IPv6%20link-local%20noise%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=0)%20%5C%22Not%20on%20IP%20allowlist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=401)%20%5C%22Bad%20credentials%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=403)%20%5C%22Forbidden%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ssh)%20%5C%22SSH%20login%20failed%5C%22%20as%20reason%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%5C%22%20as%20reason%20%7C%20format%20if%20(proto:%2A)%20%5C%22%3Cproto%3E%2F%3Cdst_port%3E%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=ssh)%20%5C%22ssh%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22cluster%20site%20(envoy-external)%5C%22%20as%20dest%20%7C%20format%20if%20(http_host:%2A)%20%5C%22%3Chttp_host%3E%5C%22%20as%20dest%20%7C%20replace%20(%5C%22:443%5C%22,%20%5C%22%5C%22)%20at%20dest%20%7C%20replace%20(%5C%22ICMP%2F%5C%22,%20%5C%22ICMP%5C%22)%20at%20dest%20%7C%20format%20%5C%22%3Caction%3E%5C%22%20as%20level%20%7C%20replace%20(%5C%22allowed%5C%22,%20%5C%22info%5C%22)%20at%20level%20%7C%20replace%20(%5C%22blocked%5C%22,%20%5C%22error%5C%22)%20at%20level%20%7C%20format%20if%20(reason:=%5C%22IPv6%20link-local%20noise%5C%22)%20%5C%22debug%5C%22%20as%20level%20%7C%20format%20if%20(action:=blocked)%20%5C%22BLOCKED%20%20%3Creason%3E%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(http_method:%2A)%20%5C%22%3C_msg%3E%20%20%3Chttp_method%3E%20%3Chttp_uri%3E%20%5Cu2192%20%3Chttp_status%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22%3C_msg%3E%20%20%5Cu2192%20%3Chttp_status%3E%20(%5Cu00d7%3Crequests%3E)%5C%22%20as%20_msg%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+          "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20action:~%60%5E($result)$%60%20src_ip:~%60%5E$ip%5C%5Cb%60%20entry:in(firewall-bouncer,ufw)%20%7C%20format%20if%20(requests:%5C%22%5C%22)%20%5C%221%5C%22%20as%20requests%20%7C%20format%20if%20(entry:=firewall-bouncer)%20%5C%22CrowdSec%20blocklist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=firewall-bouncer%20country:in(RU,IL,IR,CN,KP,BY,CU))%20%5C%22Geo-block%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw)%20%5C%22Port%20not%20open%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw%20src_ip:fe80%2A)%20%5C%22IPv6%20link-local%20noise%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=0)%20%5C%22Not%20on%20IP%20allowlist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=401)%20%5C%22Bad%20credentials%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=403)%20%5C%22Forbidden%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ssh)%20%5C%22SSH%20login%20failed%5C%22%20as%20reason%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%5C%22%20as%20reason%20%7C%20format%20if%20(proto:%2A)%20%5C%22%3Cproto%3E%2F%3Cdst_port%3E%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=ssh)%20%5C%22ssh%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22cluster%20site%20(envoy-external)%5C%22%20as%20dest%20%7C%20format%20if%20(http_host:%2A)%20%5C%22%3Chttp_host%3E%5C%22%20as%20dest%20%7C%20replace%20(%5C%22:443%5C%22,%20%5C%22%5C%22)%20at%20dest%20%7C%20replace%20(%5C%22ICMP%2F%5C%22,%20%5C%22ICMP%5C%22)%20at%20dest%20%7C%20format%20%5C%22%3Caction%3E%5C%22%20as%20level%20%7C%20replace%20(%5C%22allowed%5C%22,%20%5C%22info%5C%22)%20at%20level%20%7C%20replace%20(%5C%22blocked%5C%22,%20%5C%22error%5C%22)%20at%20level%20%7C%20format%20if%20(reason:=%5C%22IPv6%20link-local%20noise%5C%22)%20%5C%22debug%5C%22%20as%20level%20%7C%20format%20if%20(action:=blocked)%20%5C%22BLOCKED%20%20%3Creason%3E%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(http_method:%2A)%20%5C%22%3C_msg%3E%20%20%3Chttp_method%3E%20%3Chttp_uri%3E%20%5Cu2192%20%3Chttp_status%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22%3C_msg%3E%20%20%5Cu2192%20%3Chttp_status%3E%20(%5Cu00d7%3Crequests%3E)%5C%22%20as%20_msg%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+          "targetBlank": true
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "type": "logs",
+      "title": "Caddy log (hyperdrive sites)",
+      "description": "Requests to the sites Caddy serves on hyperdrive itself, allowed and blocked (IP allowlist, bad credentials, forbidden), with method, path and status. Follows the 'Result' and 'IP lookup' filters; expand a line for all fields.",
+      "gridPos": {
+        "x": 0,
+        "y": 77,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) action:~`^($result)$` src_ip:~`^$ip\\b` entry:=caddy-site | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | format \"<action>\" as level | replace (\"allowed\", \"info\") at level | replace (\"blocked\", \"error\") at level | format if (reason:=\"IPv6 link-local noise\") \"debug\" as level | format if (action:=blocked) \"BLOCKED  <reason>  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (action:=allowed) \"allowed  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (http_method:*) \"<_msg>  <http_method> <http_uri> → <http_status>\" as _msg | format if (entry:=cluster-site) \"<_msg>  → <http_status> (×<requests>)\" as _msg | sort by (_time desc) | limit 1000",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false
+      },
+      "links": [
+        {
+          "title": "Open in Explore",
+          "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20action:~%60%5E($result)$%60%20src_ip:~%60%5E$ip%5C%5Cb%60%20entry:=caddy-site%20%7C%20format%20if%20(requests:%5C%22%5C%22)%20%5C%221%5C%22%20as%20requests%20%7C%20format%20if%20(entry:=firewall-bouncer)%20%5C%22CrowdSec%20blocklist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=firewall-bouncer%20country:in(RU,IL,IR,CN,KP,BY,CU))%20%5C%22Geo-block%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw)%20%5C%22Port%20not%20open%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw%20src_ip:fe80%2A)%20%5C%22IPv6%20link-local%20noise%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=0)%20%5C%22Not%20on%20IP%20allowlist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=401)%20%5C%22Bad%20credentials%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=403)%20%5C%22Forbidden%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ssh)%20%5C%22SSH%20login%20failed%5C%22%20as%20reason%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%5C%22%20as%20reason%20%7C%20format%20if%20(proto:%2A)%20%5C%22%3Cproto%3E%2F%3Cdst_port%3E%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=ssh)%20%5C%22ssh%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22cluster%20site%20(envoy-external)%5C%22%20as%20dest%20%7C%20format%20if%20(http_host:%2A)%20%5C%22%3Chttp_host%3E%5C%22%20as%20dest%20%7C%20replace%20(%5C%22:443%5C%22,%20%5C%22%5C%22)%20at%20dest%20%7C%20replace%20(%5C%22ICMP%2F%5C%22,%20%5C%22ICMP%5C%22)%20at%20dest%20%7C%20format%20%5C%22%3Caction%3E%5C%22%20as%20level%20%7C%20replace%20(%5C%22allowed%5C%22,%20%5C%22info%5C%22)%20at%20level%20%7C%20replace%20(%5C%22blocked%5C%22,%20%5C%22error%5C%22)%20at%20level%20%7C%20format%20if%20(reason:=%5C%22IPv6%20link-local%20noise%5C%22)%20%5C%22debug%5C%22%20as%20level%20%7C%20format%20if%20(action:=blocked)%20%5C%22BLOCKED%20%20%3Creason%3E%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(http_method:%2A)%20%5C%22%3C_msg%3E%20%20%3Chttp_method%3E%20%3Chttp_uri%3E%20%5Cu2192%20%3Chttp_status%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22%3C_msg%3E%20%20%5Cu2192%20%3Chttp_status%3E%20(%5Cu00d7%3Crequests%3E)%5C%22%20as%20_msg%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+          "targetBlank": true
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "type": "logs",
+      "title": "Envoy log (cluster apps via envoy-external)",
+      "description": "Requests tunnelled from hyperdrive into the cluster through envoy-external, per app host, status and request count (Vector aggregates these per minute). Follows the 'Result' and 'IP lookup' filters; expand a line for all fields.",
+      "gridPos": {
+        "x": 0,
+        "y": 89,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) action:~`^($result)$` src_ip:~`^$ip\\b` entry:=cluster-site | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | format \"<action>\" as level | replace (\"allowed\", \"info\") at level | replace (\"blocked\", \"error\") at level | format if (reason:=\"IPv6 link-local noise\") \"debug\" as level | format if (action:=blocked) \"BLOCKED  <reason>  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (action:=allowed) \"allowed  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (http_method:*) \"<_msg>  <http_method> <http_uri> → <http_status>\" as _msg | format if (entry:=cluster-site) \"<_msg>  → <http_status> (×<requests>)\" as _msg | sort by (_time desc) | limit 1000",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false
+      },
+      "links": [
+        {
+          "title": "Open in Explore",
+          "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20action:~%60%5E($result)$%60%20src_ip:~%60%5E$ip%5C%5Cb%60%20entry:=cluster-site%20%7C%20format%20if%20(requests:%5C%22%5C%22)%20%5C%221%5C%22%20as%20requests%20%7C%20format%20if%20(entry:=firewall-bouncer)%20%5C%22CrowdSec%20blocklist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=firewall-bouncer%20country:in(RU,IL,IR,CN,KP,BY,CU))%20%5C%22Geo-block%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw)%20%5C%22Port%20not%20open%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw%20src_ip:fe80%2A)%20%5C%22IPv6%20link-local%20noise%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=0)%20%5C%22Not%20on%20IP%20allowlist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=401)%20%5C%22Bad%20credentials%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=403)%20%5C%22Forbidden%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ssh)%20%5C%22SSH%20login%20failed%5C%22%20as%20reason%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%5C%22%20as%20reason%20%7C%20format%20if%20(proto:%2A)%20%5C%22%3Cproto%3E%2F%3Cdst_port%3E%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=ssh)%20%5C%22ssh%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22cluster%20site%20(envoy-external)%5C%22%20as%20dest%20%7C%20format%20if%20(http_host:%2A)%20%5C%22%3Chttp_host%3E%5C%22%20as%20dest%20%7C%20replace%20(%5C%22:443%5C%22,%20%5C%22%5C%22)%20at%20dest%20%7C%20replace%20(%5C%22ICMP%2F%5C%22,%20%5C%22ICMP%5C%22)%20at%20dest%20%7C%20format%20%5C%22%3Caction%3E%5C%22%20as%20level%20%7C%20replace%20(%5C%22allowed%5C%22,%20%5C%22info%5C%22)%20at%20level%20%7C%20replace%20(%5C%22blocked%5C%22,%20%5C%22error%5C%22)%20at%20level%20%7C%20format%20if%20(reason:=%5C%22IPv6%20link-local%20noise%5C%22)%20%5C%22debug%5C%22%20as%20level%20%7C%20format%20if%20(action:=blocked)%20%5C%22BLOCKED%20%20%3Creason%3E%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(http_method:%2A)%20%5C%22%3C_msg%3E%20%20%3Chttp_method%3E%20%3Chttp_uri%3E%20%5Cu2192%20%3Chttp_status%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22%3C_msg%3E%20%20%5Cu2192%20%3Chttp_status%3E%20(%5Cu00d7%3Crequests%3E)%5C%22%20as%20_msg%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+          "targetBlank": true
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "type": "logs",
+      "title": "SSH log",
+      "description": "Failed SSH logins on hyperdrive. Follows the 'Result' and 'IP lookup' filters; expand a line for all fields.",
+      "gridPos": {
+        "x": 0,
+        "y": 101,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "host:in(hyperdrive,cluster) action:~`^($result)$` src_ip:~`^$ip\\b` entry:=ssh | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | format \"<action>\" as level | replace (\"allowed\", \"info\") at level | replace (\"blocked\", \"error\") at level | format if (reason:=\"IPv6 link-local noise\") \"debug\" as level | format if (action:=blocked) \"BLOCKED  <reason>  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (action:=allowed) \"allowed  ·  <src_ip> (<country>, <as_org>) → <dest>\" as _msg | format if (http_method:*) \"<_msg>  <http_method> <http_uri> → <http_status>\" as _msg | format if (entry:=cluster-site) \"<_msg>  → <http_status> (×<requests>)\" as _msg | sort by (_time desc) | limit 1000",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false
+      },
+      "links": [
+        {
+          "title": "Open in Explore",
+          "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20action:~%60%5E($result)$%60%20src_ip:~%60%5E$ip%5C%5Cb%60%20entry:=ssh%20%7C%20format%20if%20(requests:%5C%22%5C%22)%20%5C%221%5C%22%20as%20requests%20%7C%20format%20if%20(entry:=firewall-bouncer)%20%5C%22CrowdSec%20blocklist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=firewall-bouncer%20country:in(RU,IL,IR,CN,KP,BY,CU))%20%5C%22Geo-block%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw)%20%5C%22Port%20not%20open%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ufw%20src_ip:fe80%2A)%20%5C%22IPv6%20link-local%20noise%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=0)%20%5C%22Not%20on%20IP%20allowlist%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=401)%20%5C%22Bad%20credentials%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=caddy-site%20http_status:=403)%20%5C%22Forbidden%5C%22%20as%20reason%20%7C%20format%20if%20(entry:=ssh)%20%5C%22SSH%20login%20failed%5C%22%20as%20reason%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%5C%22%20as%20reason%20%7C%20format%20if%20(proto:%2A)%20%5C%22%3Cproto%3E%2F%3Cdst_port%3E%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=ssh)%20%5C%22ssh%5C%22%20as%20dest%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22cluster%20site%20(envoy-external)%5C%22%20as%20dest%20%7C%20format%20if%20(http_host:%2A)%20%5C%22%3Chttp_host%3E%5C%22%20as%20dest%20%7C%20replace%20(%5C%22:443%5C%22,%20%5C%22%5C%22)%20at%20dest%20%7C%20replace%20(%5C%22ICMP%2F%5C%22,%20%5C%22ICMP%5C%22)%20at%20dest%20%7C%20format%20%5C%22%3Caction%3E%5C%22%20as%20level%20%7C%20replace%20(%5C%22allowed%5C%22,%20%5C%22info%5C%22)%20at%20level%20%7C%20replace%20(%5C%22blocked%5C%22,%20%5C%22error%5C%22)%20at%20level%20%7C%20format%20if%20(reason:=%5C%22IPv6%20link-local%20noise%5C%22)%20%5C%22debug%5C%22%20as%20level%20%7C%20format%20if%20(action:=blocked)%20%5C%22BLOCKED%20%20%3Creason%3E%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(action:=allowed)%20%5C%22allowed%20%20%5Cu00b7%20%20%3Csrc_ip%3E%20(%3Ccountry%3E,%20%3Cas_org%3E)%20%5Cu2192%20%3Cdest%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(http_method:%2A)%20%5C%22%3C_msg%3E%20%20%3Chttp_method%3E%20%3Chttp_uri%3E%20%5Cu2192%20%3Chttp_status%3E%5C%22%20as%20_msg%20%7C%20format%20if%20(entry:=cluster-site)%20%5C%22%3C_msg%3E%20%20%5Cu2192%20%3Chttp_status%3E%20(%5Cu00d7%3Crequests%3E)%5C%22%20as%20_msg%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
           "targetBlank": true
         }
       ]
@@ -3190,7 +3334,7 @@
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 79,
+        "y": 108,
         "w": 24,
         "h": 2
       },
