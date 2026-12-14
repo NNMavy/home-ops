@@ -26,7 +26,7 @@ security:
 # reaches every profile's secret scope; env_passthrough refuses provider vars.
 terminal:
   backend: local
-  cwd: /opt/data/workspace
+  # No cwd here: each profile sets its own terminal.cwd (see README).
 
 telemetry:
   shared_metrics:

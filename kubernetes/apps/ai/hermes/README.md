@@ -54,6 +54,13 @@ secret source reads the Agent Gateway key from a read-only Kubernetes Secret mou
 supplies the SearXNG URL. The pod exposes the existing shared mise install and
 shims through `PATH` and reuses the existing workspace on the PVC.
 
+The overlay does not set `terminal.cwd`. Each profile sets its own start
+directory in its `config.yaml`: `/opt/data/workspace` for `default`, and
+`/opt/data/profiles/<name>/workspace` for a named profile. A profile then does
+not start in the project files of a different profile. Hermes refuses
+`hermes config set` for a key that the overlay manages, so do not add
+`terminal.cwd` to the overlay again.
+
 Hermes resolves secret sources and external skill directories from each profile's
 raw `config.yaml`, bypassing the machine-level overlay. `hermes doctor` likewise
 validates `model.provider` against the profile's raw `providers` section only. These settings must be
