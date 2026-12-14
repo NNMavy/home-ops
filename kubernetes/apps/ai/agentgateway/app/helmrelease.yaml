@@ -106,6 +106,7 @@ spec:
               - chatgpt/gpt-6-luna
               - chatgpt/gpt-6.2-sol
               - chatgpt/gpt-6.3-astra
+              - claude/fable-5.2
               - claude/haiku-5.5
               - claude/opus-5.5
               - claude/sonnet-5.5
@@ -157,6 +158,12 @@ spec:
             apiKey: ${CLIPROXYAPI_API_KEY}
             baseUrl: http://cliproxyapi.ai.svc.cluster.local:8317/v1
             model: gpt-6.3-astra
+        - name: claude/fable-5.2
+          provider: openAI
+          params:
+            apiKey: ${CLIPROXYAPI_API_KEY}
+            baseUrl: http://cliproxyapi.ai.svc.cluster.local:8317/v1
+            model: claude-fable-5-2
         - name: claude/haiku-5.5
           provider: openAI
           params:
