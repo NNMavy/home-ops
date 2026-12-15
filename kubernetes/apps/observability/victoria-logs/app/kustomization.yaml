@@ -7,3 +7,10 @@ resources:
   - ./helmrelease.yaml
   - ./grafanadatasource.yaml
   - ./grafanafolder.yaml
+  - ./grafanadashboard.yaml
+configMapGenerator:
+  - name: logs-dashboards
+    files:
+      - ./resources/logs.json
+generatorOptions:
+  disableNameSuffixHash: true
