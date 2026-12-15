@@ -101,3 +101,117 @@ New data loss means rows that VictoriaLogs rejects for a reason that is not an o
    ```promql
    increase(kube_pod_container_status_restarts_total{namespace="observability"}[30m]) > 0
    ```
+
+## Capacity and Talos audit volume
+
+The Talos `auditd` service is the largest log source. It started to send rows on 15 December 2026 at about 16:13 UTC. It is the largest log source: 680,531 of 691,672 Talos service rows (98%) in the baseline window 18:32 to 18:48 UTC. The storage can fill before the 14-day retention is reached.
+
+This section is a measurement and a runbook. The repository has no change that stops the volume. Do not drop audit rows, weaken the audit policy, change the retention or change the claim size to hide this volume. Each of these actions needs a decision from the owner.
+
+### Measured values (15 December 2026)
+
+| Value | Result | Query or source |
+| --- | --- | --- |
+| Claim capacity | 20,952,821,760 bytes (about 19.5 GiB, the `20Gi` claim) | `kubelet_volume_stats_capacity_bytes` |
+| Used before the audit rows (14:00 UTC) | 966 MB | `kubelet_volume_stats_used_bytes` |
+| Used at 21:00 UTC | 1,873 MB | `kubelet_volume_stats_used_bytes` |
+| Growth, 14:00 to 21:00 UTC | 129.6 MB/hour, 3.11 GB/day | Calculated from the two values above |
+| Ingest rate, 1 hour average | 899 rows/second, 3.24 million rows/hour | `sum(rate(vl_rows_ingested_total[1h]))` |
+| `auditd` rows, 17:00 to 21:00 UTC | 2.41 million rows/hour on average, 2.28 to 2.71 million rows/hour | LogsQL query 1 |
+| Size of one row on disk | About 54 bytes (growth divided by `auditd` rows) | Calculated. This is an estimate. |
+| `auditd` rows in one node-hour, peak | 2,329,405 (k8s-1, 21:00 UTC) | LogsQL query 1 |
+
+`auditd` rows in each node-hour (UTC, 15 December). The 16:00 hour is partial.
+
+| Hour | k8s-0 | k8s-1 | k8s-2 |
+| --- | --- | --- | --- |
+| 16:00 | 35,298 | 682,284 | 347,561 |
+| 17:00 | 80,632 | 1,057,150 | 1,144,435 |
+| 18:00 | 126,011 | 1,303,065 | 1,169,328 |
+| 19:00 | 163,745 | 1,140,866 | 760,147 |
+| 20:00 | 171,303 | 1,942,890 | 595,598 |
+| 21:00 | 22,903 | 2,329,405 | 403,984 |
+
+### Thresholds
+
+The growth rate is 3.11 GB/day. The claim is 20.95 GB. Assume that the rate does not change.
+
+| Point | Used | Days from 21:00 UTC |
+| --- | --- | --- |
+| 80% of the claim (warning) | 16.8 GB | 4.8 |
+| 100% of the claim | 20.95 GB | 6.1 |
+| 14 days of data at this rate | 43.6 GB | Not possible with this claim |
+
+The effective retention is about 6.7 days at the claim limit (20.95 GB divided by 3.11 GB/day). The configured retention is 14 days. If the rate does not fall, the volume fills in about 6 days, before the first row is old enough to expire. A full volume stops the writes of all log sources, not only `auditd`.
+
+### What the rows are
+
+| Check | Result |
+| --- | --- |
+| Multipart events | A normal audit event is 7 to 13 rows (`SYSCALL`, `PATH`, `CWD`, `PROCTITLE`, `EOE` and others) with one serial. Serials are continuous and do not overlap between 4-minute buckets. |
+| Boot replay | No. The first `auditd` row is at 16:13:12 UTC on 15 December. The service has no older rows. |
+| Repeated delivery | One sample is unproven. In k8s-1, 3,120 `AVC` messages occur two times between 18:40 and 18:44 UTC. The cause is not found. |
+| Largest `AVC` source | `comm` is `victoria-logs-p` on k8s-1, `kopia` on k8s-2 and k8s-1. The records show `denied { write }` with `permissive=1`. |
+| Feedback | VictoriaLogs writes to its volume. SELinux logs an `AVC` for each write. The pipeline stores this `AVC` in VictoriaLogs. This is likely but it is not proven, because no time interval has the loop off. |
+
+At 18:00 UTC in k8s-1, `victoria-logs-p` made 117,657 `AVC` rows in one hour. `kopia` on k8s-2 made 161,140. These two sources are most of the `AVC` rows. The `AVC` rows are about 14% to 16% of the `auditd` rows of a node. The `AVC` loop does not explain the whole volume. In k8s-1 at 18:00 UTC, `AVC` is 178,645 of about 1.3 million rows. `SYSCALL`, `PROCTITLE`, `CWD` and `EOE` are each about 159,000. `PATH` is 515,252. These are multipart rows of about 159,000 syscall events in one hour. The process that causes these syscall events is not identified.
+
+The label of the volume is outside this repository. It is in the Talos SELinux setup and in the label of the DRBD volume. Do not suppress the `AVC` rows in the pipeline. The audit trail must keep them.
+
+### Queries
+
+Run the LogsQL queries in Grafana Explore with the `victoria-logs` data source. Always use `stats by (_time:<bucket>, ...)`. A query with no `_time` bucket returns no rows in this data source. Do not put quotes around the field names in the filter. Do not export the message text. Use only the counts.
+
+1. Rows for each node and hour:
+
+   ```logsql
+   starforge.source:=talos service.name:=auditd | stats by (_time:1h, host.name) count() c
+   ```
+
+2. Rows for each record type:
+
+   ```logsql
+   starforge.source:=talos service.name:=auditd | extract_regexp "type=(?P<rt>[A-Z_]+) msg=audit" | stats by (_time:1h, host.name, rt) count() c
+   ```
+
+3. Serial check. A repeat shows when `c` is more than `s` times the usual number of rows for each event. A gap or an overlap between buckets shows when `smin` and `smax` do not follow each other.
+
+   ```logsql
+   starforge.source:=talos service.name:=auditd | extract_regexp "msg=audit\\((?P<ts>[0-9.]+):(?P<serial>[0-9]+)\\)" | stats by (_time:4m, host.name) count() c, count_uniq(serial) s, min(serial) smin, max(serial) smax
+   ```
+
+4. The process that causes the `AVC` rows:
+
+   ```logsql
+   starforge.source:=talos service.name:=auditd "type=AVC" | extract_regexp "comm=\"(?P<comm>[^\"]*)\"" | stats by (_time:1h, host.name, comm) count() c
+   ```
+
+   A few rows have a `comm` value that contains other fields. Ignore these rows. They are caused by a field that the regular expression does not match.
+
+Run the PromQL queries with the `prometheus` data source:
+
+```promql
+vl_data_size_bytes
+kubelet_volume_stats_used_bytes{persistentvolumeclaim="server-volume-victoria-logs-server-0"}
+kubelet_volume_stats_capacity_bytes{persistentvolumeclaim="server-volume-victoria-logs-server-0"}
+sum(rate(vl_rows_ingested_total[1h]))
+```
+
+To calculate the days to full, use a range query of the used bytes for at least 6 hours. Divide the free bytes (capacity minus used) by the growth for each day. Compare the result with the thresholds above.
+
+### Recommendations
+
+These items need a decision from the owner. This README does not change them.
+
+1. Fix the SELinux label of the DRBD volume of the claim, or the Talos SELinux setup. This can stop the `AVC` loop at the source. Measure the rate again after the change with query 1.
+2. Decide the target for the effective retention. For 14 days at 3.11 GB/day, the claim must hold at least 44 GB, with a margin. Or accept a shorter retention for all logs. Do this only with an explicit decision.
+3. Set a limit on the disk use of VictoriaLogs (`retentionMaxDiskSpaceUsageBytes`, in the `server` values). The limit makes the server delete old data before the disk is full. Verify the flag name and the behavior in the documentation of the deployed version first. The current release does not set it.
+4. Add an alert for the volume at 80% (`kubelet_volume_stats_used_bytes` divided by `kubelet_volume_stats_capacity_bytes` more than 0.8). The alert gives about 1 day of warning at this rate.
+
+### Residual risks
+
+- The size of a row is an estimate from the growth of the volume. Compression and the mix of record types can change it.
+- The rate changes between hours (2.1 to 2.7 million `auditd` rows/hour). The thresholds use the average of 7 hours. Measure again before you decide.
+- The cause of the 3,120 repeated `AVC` messages is not found.
+- The feedback loop is not proven. No time interval shows the loop off.
+- The volume can fill in about 6 days. A full volume stops the log write for all sources.
