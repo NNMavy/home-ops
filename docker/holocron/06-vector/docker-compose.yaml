@@ -1,0 +1,18 @@
+---
+name: vector
+
+services:
+  vector:
+    image: docker.io/timberio/vector:0.63.0-debian@sha256:66a72f7c2ba5e0a8a188cf8d5ea50eb7f9802b24150190fed33e577eb60bba54
+    container_name: vector
+    restart: unless-stopped
+    user: '0:0'
+    network_mode: host
+    command: ['--config', '/etc/vector/vector.yaml']
+    volumes:
+      - ./config/vector.yaml:/etc/vector/vector.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - vector-data:/var/lib/vector
+
+volumes:
+  vector-data:

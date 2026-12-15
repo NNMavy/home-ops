@@ -28,13 +28,6 @@ services:
       traefik.enable: 'true'
       traefik.http.routers.zot.rule: Host(`registry.codewalker.dev`)
       traefik.http.services.zot.loadbalancer.server.port: '5000'
-    logging:
-      driver: syslog
-      options:
-        mode: non-blocking
-        syslog-address: 'udp://172.16.50.104:514'
-        syslog-format: rfc5424
-        tag: '{{.Name}}'
     networks:
       - apps
     restart: unless-stopped

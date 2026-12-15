@@ -2,13 +2,6 @@
 services:
   towonel-agent:
     image: codeberg.org/towonel/towonel-agent:1.16.0
-    logging:
-      driver: syslog
-      options:
-        mode: non-blocking
-        syslog-address: "udp://172.16.50.104:514"
-        syslog-format: rfc5424
-        tag: "{{.Name}}"
     network_mode: host
     restart: unless-stopped
     environment:

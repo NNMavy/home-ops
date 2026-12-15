@@ -1,0 +1,35 @@
+---
+# Ships the container logs of holocron to the log-ingest receiver. The remap
+# only adds fields. Nothing is dropped, changed or removed.
+# The TrueNAS system logs do not come through this agent. TrueNAS sends them
+# with its remote syslog setting to 172.16.50.104:514.
+data_dir: /var/lib/vector
+
+sources:
+  docker:
+    type: docker_logs
+
+transforms:
+  docker_fields:
+    type: remap
+    inputs: [docker]
+    source: |
+      .host = "holocron"
+      .source = "docker"
+      .service = if exists(.container_name) && .container_name != null {
+        to_string(.container_name) ?? "unknown"
+      } else {
+        "unknown"
+      }
+
+sinks:
+  log_ingest:
+    type: vector
+    inputs: [docker_fields]
+    # Keep the http:// scheme. Without a scheme, Vector 0.63 uses TLS and the
+    # receiver port is plain text.
+    address: http://172.16.50.104:6000
+    buffer:
+      type: disk
+      max_size: 1073741824
+      when_full: block
