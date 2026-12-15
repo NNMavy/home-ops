@@ -16,6 +16,8 @@ transforms:
     source: |
       .host = "holocron"
       .source = "docker"
+      # The shared normalization (normalize.vrl) parses the line by its shape.
+      ."starforge.format" = "docker"
       .service = if exists(.container_name) && .container_name != null {
         to_string(.container_name) ?? "unknown"
       } else {

@@ -15,7 +15,7 @@
 #   - Each target is set only if it is absent. Exception: `host.name` and
 #     `k8s.node.name` of a pod event always come from the node name.
 #
-# Order: a original copy, b identity fields, c severity, d receipt time and
+# Order: a original copy, b identity fields, b2 Docker lines, c severity, d receipt time and
 # parse status, e format parsers.
 
 # --- a. Original copy ---------------------------------------------------------
@@ -47,6 +47,95 @@ if exists(.source) && !exists(."starforge.source") {
 }
 if exists(.service) && !exists(."service.name") {
   ."service.name" = del(.service)
+}
+
+# --- b2. Docker container lines (#1392) --------------------------------------
+# The Vector agent of a Docker host sets the format `docker` on the rows of the
+# `docker_logs` source. `message` is the raw line. One line is one of these:
+#   - a JSON object (Traefik access log, Zot, Doco-CD),
+#   - logfmt `time=... level=... source=file.go:1 msg=...` (Node Exporter),
+#   - a Forgejo line `YYYY/MM/DD hh:mm:ss file.go:1:func() [I] text`,
+#   - a Vector line `<RFC 3339 time>  INFO target: text`,
+#   - any other text. Such a line gets no new field and the status `ok`.
+# A line that starts with `{` and is not a JSON object is `malformed`.
+# This block sets `log.level` (read by section c) and the fields below. It
+# never changes `message` or an existing field.
+b_fmt = ."starforge.format"
+if is_null(b_fmt) { b_fmt = .starforge.format }
+if b_fmt == "docker" {
+  d_line = strip_whitespace(string(.message) ?? "")
+  d_status = "ok"
+  d_file = null
+  d_lines = null
+  d_level = null
+
+  if starts_with(d_line, "{") {
+    d_obj, d_err = parse_json(d_line)
+    if d_err == null && is_object(d_obj) {
+      if is_string(d_obj.level) { d_level = d_obj.level }
+      if is_integer(d_obj.DownstreamStatus) {
+        # Traefik access log.
+        ."http.response.status_code" = d_obj.DownstreamStatus
+        if is_string(d_obj.RequestMethod) { ."http.request.method" = d_obj.RequestMethod }
+        if is_string(d_obj.RequestPath) { ."url.path" = d_obj.RequestPath }
+        if is_string(d_obj.RequestHost) { ."url.domain" = d_obj.RequestHost }
+        if is_string(d_obj.ClientHost) { ."client.address" = d_obj.ClientHost }
+        dur = to_float(d_obj.Duration) ?? -1.0
+        if dur >= 0.0 { ."starforge.duration" = dur / 1000000000.0 }
+      } else if is_integer(d_obj.statusCode) {
+        # Zot HTTP API log.
+        ."http.response.status_code" = d_obj.statusCode
+        if is_string(d_obj.method) { ."http.request.method" = d_obj.method }
+        if is_string(d_obj.path) { ."url.path" = d_obj.path }
+        if is_string(d_obj.clientIP) {
+          zip, zerr = parse_regex(d_obj.clientIP, r'^\[?(?P<a>[^\]]+?)\]?:\d+$')
+          ."client.address" = if zerr == null { zip.a } else { d_obj.clientIP }
+        }
+        ua = get(d_obj, ["headers", "User-Agent", 0]) ?? null
+        if is_string(ua) { ."user_agent.original" = ua }
+      }
+    } else {
+      d_status = "malformed"
+      if !exists(.parse_error) { .parse_error = "line is not a JSON object" }
+    }
+  } else if match(d_line, r'^time=\S+ level=\S+ ') {
+    # Node Exporter and other Go slog text handlers.
+    d_kv, d_err = parse_logfmt(d_line)
+    if d_err == null && is_object(d_kv) {
+      if is_string(d_kv.level) { d_level = d_kv.level }
+      if is_string(d_kv.source) {
+        d_src, d_serr = parse_regex(d_kv.source, r'^(?P<f>[^:]+):(?P<l>\d+)$')
+        if d_serr == null {
+          d_file = d_src.f
+          d_lines = d_src.l
+        }
+      }
+    } else {
+      d_status = "malformed"
+      if !exists(.parse_error) { .parse_error = "line is not logfmt" }
+    }
+  } else {
+    d_m, d_err = parse_regex(d_line, r'^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d (?:(?P<f>\S+?):(?P<l>\d+):\S* )?\[(?P<lvl>[A-Za-z])\] ')
+    if d_err == null {
+      # Forgejo (Gitea logger).
+      d_level = d_m.lvl
+      d_file = d_m.f
+      d_lines = d_m.l
+    } else {
+      d_v, d_err = parse_regex(d_line, r'^\d{4}-\d\d-\d\dT[\d:.]+Z +(?P<lvl>TRACE|DEBUG|INFO|WARN|ERROR) ')
+      if d_err == null {
+        # Vector.
+        d_level = d_v.lvl
+      }
+    }
+  }
+
+  if !is_null(d_level) && is_null(."log.level") { ."log.level" = d_level }
+  if is_string(d_file) && is_null(."log.origin.file.name") {
+    ."log.origin.file.name" = d_file
+    ."log.origin.file.line" = to_int(d_lines) ?? d_lines
+  }
+  if is_null(."starforge.parse_status") { ."starforge.parse_status" = d_status }
 }
 
 # --- c. Severity --------------------------------------------------------------
@@ -90,7 +179,7 @@ if !exists(.severity_text) && !exists(.severity_number) {
       num = int(get(pino_map, [to_string(n)]) ?? 0) ?? 0
     } else if is_string(sev) {
       text_map = {
-        "trace": 1,
+        "trace": 1, "t": 1,
         "debug": 5, "d": 5,
         "info": 9, "information": 9, "informational": 9, "i": 9,
         "notice": 10,
