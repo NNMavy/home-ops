@@ -1446,7 +1446,7 @@ tests:
               assert_eq!(.severity_text, "ERROR")
               assert_eq!(.severity_number, 17)
               assert_eq!(.PRIORITY, "6")
-              assert!(ends_with(string!(.message), "ERROR   :"))
+              assert!(ends_with(string!(.message), "ERROR   : [ WARN  ] [detector: ON]"))
               assert!(is_timestamp(."starforge.receipt_time"))
   - name: journal Frigate INFO header beats PRIORITY 6
     inputs:
@@ -1499,7 +1499,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.severity_number, 0)
-              assert!(!exists(.severity_text))
+              assert_eq!(.severity_text, "8")
               assert_eq!(.PRIORITY, "8")
   - name: journal entry with explicit structured level beats header and PRIORITY
     inputs:

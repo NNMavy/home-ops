@@ -865,13 +865,13 @@ tests:
           - type: vrl
             source: |
               orig = parse_json!(string!(."log.record.original"))
-              assert!(ends_with(string!(orig.message), "ERROR   :"))
+              assert!(ends_with(string!(orig.message), "ERROR   : [ WARN  ] [detector: ON]"))
               assert_eq!(orig.PRIORITY, "6")
               assert_eq!(.PRIORITY, "6")
               assert_eq!(.severity_text, "ERROR")
               assert_eq!(.severity_number, 17)
               assert!(is_timestamp(."starforge.receipt_time"))
-              assert!(ends_with(string!(.message), "frigate.video.ffmpeg           ERROR   :"))
+              assert!(ends_with(string!(.message), "frigate.video.ffmpeg           ERROR   : [ WARN  ] [detector: ON]"))
   - name: journal Frigate INFO header beats PRIORITY 6
     inputs:
       - insert_at: agents
@@ -939,7 +939,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.severity_number, 0)
-              assert!(!exists(.severity_text))
+              assert_eq!(.severity_text, "8")
   - name: journal entry with explicit structured level keeps it over the header and PRIORITY
     inputs:
       - insert_at: agents

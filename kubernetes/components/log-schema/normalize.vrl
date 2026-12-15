@@ -227,10 +227,28 @@ if k_fmt == "klog" {
 # `severity_text` is the first present source value, as received. The source
 # field stays. `severity_number` is the OTel number (1-24), or 0 if the value
 # is not recognized.
+#
+# Precedence (first present value wins):
+#   1. `level`, `severity`
+#   2. the level of a trusted application header in a journald message
+#      (Frigate: `<time>  [<local time>] <logger>  <LEVEL> :`), only if the row
+#      has no `lvl` and no `log.level`. The header word is `severity_text`.
+#   3. `PRIORITY` (journald transport priority)
+#   4. `lvl`, `log.level`
+# A level word that is not at the header position gives no header level. The
+# row then uses `PRIORITY`. `message` never changes.
 if !exists(.severity_text) && !exists(.severity_number) {
   sev = .level
   is_prio = false
   if is_null(sev) { sev = .severity }
+  if is_null(sev) && is_null(.lvl) && is_null(."log.level") && is_null(.log.level) {
+    h_src = ."starforge.source"
+    if is_null(h_src) { h_src = .starforge.source }
+    if h_src == "journald" {
+      h_m, h_err = parse_regex(string(.message) ?? "", r'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\s+\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]\s+[A-Za-z0-9_.]+\s+(?P<lvl>DEBUG|INFO|WARNING|ERROR|CRITICAL)\s*:')
+      if h_err == null { sev = h_m.lvl }
+    }
+  }
   if is_null(sev) {
     sev = .PRIORITY
     is_prio = !is_null(sev)

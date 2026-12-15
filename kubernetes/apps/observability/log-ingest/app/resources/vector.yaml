@@ -310,7 +310,12 @@ transforms:
       # priority over it: if one exists (even with a null value), `level` is
       # not set. A missing or invalid `PRIORITY` sets nothing. It does not mean `info`. The
       # shared normalization maps `level` to `severity_number`.
-      if .source == "journald" && !exists(.level) && !exists(.severity) && !exists(.lvl) && !exists(."log.level") && !exists(.log.level) {
+      # A message that starts with a trusted application header (Frigate:
+      # `<time>  [<local time>] <logger>  <LEVEL> :`) also gets no `level`.
+      # The shared normalization reads the header level before `PRIORITY`.
+      # The same regex is in normalize.vrl, section c. Keep both the same.
+      app_hdr = match(string(.message) ?? "", r'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?\s+\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]\s+[A-Za-z0-9_.]+\s+(?:DEBUG|INFO|WARNING|ERROR|CRITICAL)\s*:')
+      if .source == "journald" && !app_hdr && !exists(.level) && !exists(.severity) && !exists(.lvl) && !exists(."log.level") && !exists(.log.level) {
         prio = .PRIORITY
         if is_string(prio) {
           prio = if match(string(prio) ?? "", r'^\s*[0-7]\s*$') { to_int(strip_whitespace(string(prio) ?? "")) ?? null } else { null }
