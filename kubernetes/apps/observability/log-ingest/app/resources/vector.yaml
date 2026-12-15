@@ -224,10 +224,10 @@ transforms:
       ."log.record.original" = encode_json(.)
       # Journal entries (leia, deflector and the HAOS add-on) have only the
       # transport priority `PRIORITY` (0-7). An application severity field has
-      # priority over it: if one exists, `level` is not set. A missing or
-      # invalid `PRIORITY` sets nothing. It does not mean `info`. The
+      # priority over it: if one exists (even with a null value), `level` is
+      # not set. A missing or invalid `PRIORITY` sets nothing. It does not mean `info`. The
       # shared normalization maps `level` to `severity_number`.
-      if .source == "journald" && is_null(.level) && is_null(.severity) && is_null(.lvl) && is_null(."log.level") && is_null(.log.level) {
+      if .source == "journald" && !exists(.level) && !exists(.severity) && !exists(.lvl) && !exists(."log.level") && !exists(.log.level) {
         prio = .PRIORITY
         if is_string(prio) {
           prio = if match(string(prio) ?? "", r'^\s*[0-7]\s*$') { to_int(strip_whitespace(string(prio) ?? "")) ?? null } else { null }

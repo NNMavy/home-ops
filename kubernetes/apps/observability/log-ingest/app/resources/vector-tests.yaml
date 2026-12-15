@@ -758,6 +758,85 @@ tests:
               assert!(!exists(.level))
               assert_eq!(.severity_text, "warn")
               assert_eq!(.severity_number, 13)
+  - name: journal entry with a null level field is not changed by PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '3'
+          level: null
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(is_null(.level))
+              assert!(is_string(.PRIORITY))
+              assert_eq!(.PRIORITY, "3")
+  - name: journal entry with a null severity field is not changed by PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '3'
+          severity: null
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert!(is_string(.PRIORITY))
+              assert_eq!(.PRIORITY, "3")
+              assert!(exists(.severity))
+  - name: journal entry with a null lvl field is not changed by PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '3'
+          lvl: null
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert!(is_string(.PRIORITY))
+              assert_eq!(.PRIORITY, "3")
+              assert!(exists(.lvl))
+  - name: journal entry with a null log.level field is not changed by PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '3'
+          "log.level": null
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert!(is_string(.PRIORITY))
+              assert_eq!(.PRIORITY, "3")
+              assert!(exists(.log.level))
   - name: docker agent event with PRIORITY gets no level
     inputs:
       - insert_at: agents
