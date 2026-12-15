@@ -1422,3 +1422,130 @@ tests:
               assert!(!exists(."http.request.method"))
               assert!(!exists(."client.address"))
               assert_eq!(.timestamp, "2026-12-15T16:55:00Z")
+
+  # Header level and parse status (parser metrics 2/4). A parser reads the
+  # level from the header. If section c cannot map it, the status is
+  # `unsupported`. A line with no header level stays `ok`.
+
+  - name: header level that is recognized but not parsed is unsupported and the row stays
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026/12/15 18:37:15 ...eb/routing/logger.go:109:func1() [Z] router: completed POST /x"
+          starforge.format: docker
+          host: leia
+          service: forgejo
+          starforge.time_source: receipt
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "2026/12/15 18:37:15 ...eb/routing/logger.go:109:func1() [Z] router: completed POST /x")
+              assert_eq!(."starforge.parse_status", "unsupported")
+              assert_eq!(."log.level", "Z")
+              assert_eq!(.severity_text, "Z")
+              assert_eq!(.severity_number, 0)
+              assert_eq!(."host.name", "leia")
+              assert_eq!(."service.name", "forgejo")
+              assert_eq!(.starforge.time_source, "receipt")
+              assert!(exists(."log.record.original"))
+              assert_eq!(."log.origin.file.line", 109)
+
+  - name: header level that is valid stays ok with a severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026/12/15 18:37:15 ...eb/routing/logger.go:109:func1() [W] router: slow"
+          starforge.format: docker
+          host: leia
+          service: forgejo
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "klog"
+          message: "W1215 17:41:50.950920     12 reflector.go:200] failed to list"
+          kubernetes:
+            pod_node_name: k8s-2
+            container_name: prometheus-adapter
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(.severity_number, 13)
+              assert!(exists(."log.record.original"))
+
+  - name: line with no header level is a legitimate event and stays ok
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "plain words ERROR here"
+          starforge.format: docker
+          host: leia
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "started worker"
+          host: haos
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert!(exists(."log.record.original"))
+
+  - name: malformed header keeps malformed and a header without a level is not unsupported
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "klog"
+          message: "X1215 not a header"
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "{\"level\":\"error\",\"DownstreamStatus\":"
+          starforge.format: docker
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."log.level"))
+
+  - name: unsupported format keeps unsupported and the application level is not rechecked
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: x
+          starforge.format: cef
+          level: loud
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "{\"level\":\"loud\"}"
+          starforge.format: json
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.severity_text, "loud")
+              assert!(exists(."log.record.original"))
+              if .message == "x" {
+                assert_eq!(."starforge.parse_status", "unsupported")
+              } else {
+                assert_eq!(."starforge.parse_status", "ok")
+              }

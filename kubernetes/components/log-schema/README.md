@@ -56,7 +56,15 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 | `malformed` | A format parser ran and could not parse the row (CEF header not complete, firewall line with no address). |
 | `unsupported` | `starforge.format` is set to a format that has no parser. |
 | `unsupported` | The format has a parser, but the source is not trusted for it (a CEF or firewall line from a sender that is not the UniFi gateway). |
-| `ok` | All other rows. |
+| `unsupported` | A parser read a level from the line header (Forgejo letter, Vector word, klog letter) and the level has no known value, for example `[Z]`. `severity_number` is `0`, and `severity_text` and `log.level` keep the value. |
+| `ok` | All other rows. A line with no header level (plain text) is a legitimate event: it is `ok` with `severity_number` `0`. |
+
+A level from an application field (`level`, `severity`) with an unknown value
+does not change the status. The row keeps the status of its parser, and
+`severity_number` is `0`. Use `has_severity="false"` in
+`log_field_coverage_events_total` to find these rows. The status measures the
+parser. The coverage labels measure which fields the row has. A row can be
+`ok` and have `has_severity="false"`.
 
 ## HTTP, network and application fields
 
