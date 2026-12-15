@@ -274,6 +274,52 @@ transforms:
           country: "{{ country }}"
           entry: "{{ \"event.name\" }}"
 
+  # Parser outcome and field coverage (#1395). The transform reads the rows
+  # after `normalize_journal` and only makes the metric fields `m_*`. No sink
+  # reads it, so the stored rows have no `m_*` field. The traffic rows are not
+  # counted: the code sets their fields, so they have no parser. The labels
+  # never have a message, an IP address or a request ID.
+  metric_fields:
+    type: remap
+    inputs: [normalize_journal]
+    source: |
+      .m_one = 1
+      .m_source = string(."starforge.source") ?? "unknown"
+      .m_format = string(."starforge.format") ?? "none"
+      .m_status = string(."starforge.parse_status") ?? "unknown"
+      host = string(."host.name") ?? ""
+      .m_has_host = to_string(host != "" && host != "unknown")
+      service = string(."service.name") ?? ""
+      .m_has_service = to_string(service != "" && service != "unknown")
+      # `true`: the row time is the event time. `false`: the receipt time.
+      # `unknown`: the row has no `starforge.time_source` (agent and journal
+      # rows). Their time comes from the sender, and the sender gives no
+      # provenance. The label does not claim more than the row says.
+      ts_src = string(."starforge.time_source") ?? ""
+      .m_has_event_time = if ts_src == "event" { "true" } else if ts_src == "receipt" { "false" } else { "unknown" }
+      .m_has_severity = to_string((int(.severity_number) ?? 0) > 0)
+
+  parse_metric:
+    type: log_to_metric
+    inputs: [metric_fields]
+    metrics:
+      - type: counter
+        field: m_one
+        name: log_parse_events_total
+        tags:
+          source: "{{ m_source }}"
+          format: "{{ m_format }}"
+          status: "{{ m_status }}"
+      - type: counter
+        field: m_one
+        name: log_field_coverage_events_total
+        tags:
+          source: "{{ m_source }}"
+          has_host: "{{ m_has_host }}"
+          has_service: "{{ m_has_service }}"
+          has_event_time: "{{ m_has_event_time }}"
+          has_severity: "{{ m_has_severity }}"
+
 sinks:
   victoria_logs:
     type: http
@@ -309,7 +355,7 @@ sinks:
       timeout_secs: 5
   prometheus:
     type: prometheus_exporter
-    inputs: [inbound_metric, vector_metrics]
+    inputs: [inbound_metric, parse_metric, vector_metrics]
     address: 0.0.0.0:9598
     # Never expire series: a counter idle for a minute must not vanish, or
     # increase() would lose it.

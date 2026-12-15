@@ -521,3 +521,35 @@ tests:
               assert_eq!(."starforge.source", "victorialogs")
               assert_eq!(."host.name", "cluster")
               assert!(is_integer(.severity_number))
+
+  # Parser outcome and field coverage metrics (#1395). Vector passes an
+  # `extract_from` condition if one event matches. So each metric has its own
+  # output with one boolean expression that names the metric. Each test also
+  # checks that the stored row has no `m_*` field.
+
+  - name: metric journal row
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: syslog
+          _SYSTEMD_UNIT: ssh.service
+          SYSLOG_IDENTIFIER: sshd
+          PRIORITY: '3'
+          message: 'Server broke'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "journald", "format": "none", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "journald", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "true"} && .counter.value == 1.0
+      - extract_from: normalize_journal
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "ok"
