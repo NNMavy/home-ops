@@ -96,7 +96,7 @@ spec:
             port: 9598
     serviceMonitor:
       app:
-        serviceName: pod-logs-metrics
+        serviceName: pod-logs
         endpoints:
           - port: metrics
             scheme: http
