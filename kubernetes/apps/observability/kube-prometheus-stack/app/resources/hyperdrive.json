@@ -1022,9 +1022,18 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate({__name__=~\"towonel_edge_.*bytes.*_total\",job=\"towonel-edge\"}[$__rate_interval])",
+          "expr": "sum(rate(towonel_edge_bytes_in_total{job=\"towonel-edge\"}[$__rate_interval]))",
           "refId": "A",
-          "legendFormat": "{{__name__}}"
+          "legendFormat": "in"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "sum(rate(towonel_edge_bytes_out_total{job=\"towonel-edge\"}[$__rate_interval]))",
+          "refId": "B",
+          "legendFormat": "out"
         }
       ]
     },
