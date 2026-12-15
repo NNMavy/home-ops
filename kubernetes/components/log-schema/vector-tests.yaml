@@ -859,3 +859,194 @@ tests:
               assert!(!exists(."dns.question.name"))
               assert!(!exists(.action))
               assert!(!exists(."client.address"))
+
+  # --- Docker lines (#1392) ---------------------------------------------------
+  - name: docker traefik access log json
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '{"ClientHost":"172.16.50.13","DownstreamStatus":502,"Duration":5627755,"RequestHost":"git.codewalker.dev","RequestMethod":"POST","RequestPath":"/api/x","level":"info","msg":""}'
+          starforge.format: docker
+          host: holocron
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."http.response.status_code", 502)
+              assert_eq!(."http.request.method", "POST")
+              assert_eq!(."url.path", "/api/x")
+              assert_eq!(."url.domain", "git.codewalker.dev")
+              assert_eq!(."client.address", "172.16.50.13")
+              assert_eq!(."log.level", "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(starts_with(string!(.message), "{\"ClientHost"))
+              assert!(exists(."log.record.original"))
+
+  - name: docker zot json
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '{"level":"error","message":"HTTP API","method":"GET","path":"/v2/x/tags/list","statusCode":404,"clientIP":"172.16.9.7:57908","headers":{"User-Agent":["Renovate/45"]}}'
+          starforge.format: docker
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."http.response.status_code", 404)
+              assert_eq!(."client.address", "172.16.9.7")
+              assert_eq!(."user_agent.original", "Renovate/45")
+              assert_eq!(.severity_number, 17)
+
+  - name: docker doco-cd json
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '{"time":"2026-12-15T18:24:00+01:00","level":"warn","msg":"retry","job_id":"a"}'
+          starforge.format: docker
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.level", "warn")
+              assert_eq!(.severity_number, 13)
+              assert!(!exists(."http.response.status_code"))
+
+  - name: docker node exporter logfmt
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T17:02:30.012Z level=ERROR source=http.go:368 msg="error gathering metrics"'
+          starforge.format: docker
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.level", "ERROR")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(."log.origin.file.name", "http.go")
+              assert_eq!(."log.origin.file.line", 368)
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: docker forgejo text
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '2026/12/15 18:37:15 ...eb/routing/logger.go:109:func1() [I] router: completed POST /x for 1.2.3.4:5, 200 OK in 8.0ms'
+          starforge.format: docker
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.level", "I")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."log.origin.file.name", "...eb/routing/logger.go")
+              assert_eq!(."log.origin.file.line", 109)
+
+  - name: docker vector text
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '2026-12-15T17:24:03.426378Z  WARN vector: Something odd.'
+          starforge.format: docker
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.level", "WARN")
+              assert_eq!(.severity_number, 13)
+
+  - name: docker unknown text is kept with no new field
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: 'plain words ERROR here'
+          starforge.format: docker
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "plain words ERROR here")
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."log.level"))
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: docker broken json is malformed and kept
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '{"level":"error","DownstreamStatus":'
+          starforge.format: docker
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert!(starts_with(string!(.message), "{"))
+              assert!(ends_with(string!(.message), "DownstreamStatus\":"))
+              assert_eq!(.severity_number, 0)
+
+  - name: docker json keeps flat HTTP fields that exist
+    inputs:
+      - insert_at: normalize
+        type: vrl
+        source: |
+          .message = s'{"ClientHost":"1.1.1.1","DownstreamStatus":502,"Duration":5000000000,"RequestHost":"a.example","RequestMethod":"POST","RequestPath":"/new"}'
+          ."starforge.format" = "docker"
+          ."http.response.status_code" = 200
+          ."http.request.method" = "GET"
+          ."url.path" = "/old"
+          ."url.domain" = "old.example"
+          ."client.address" = "9.9.9.9"
+          ."starforge.duration" = 1.5
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."http.response.status_code", 200)
+              assert_eq!(."http.request.method", "GET")
+              assert_eq!(."url.path", "/old")
+              assert_eq!(."url.domain", "old.example")
+              assert_eq!(."client.address", "9.9.9.9")
+              assert_eq!(."starforge.duration", 1.5)
+
+  - name: docker json keeps nested OTel fields that exist
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '{"statusCode":404,"method":"PUT","path":"/new","clientIP":"1.1.1.1:5","headers":{"User-Agent":["new"]}}'
+          starforge.format: docker
+          http.response.status_code: 200
+          http.request.method: GET
+          url.path: /old
+          client.address: 9.9.9.9
+          user_agent.original: old
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.http.response.status_code, 200)
+              assert_eq!(.http.request.method, "GET")
+              assert_eq!(.url.path, "/old")
+              assert_eq!(.client.address, "9.9.9.9")
+              assert_eq!(.user_agent.original, "old")
+              assert!(!exists(."http.response.status_code"))

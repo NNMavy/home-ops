@@ -85,6 +85,27 @@ The shared VRL does not set them.
 | `starforge.in_interface`, `starforge.out_interface` | Interfaces of a firewall event (`IN=`, `OUT=`). |
 | `starforge.ip_length` | IP packet length (first `LEN=`). |
 
+## Docker container lines (#1392)
+
+The Vector agent on each Docker host sets `starforge.format` to `docker` on
+the rows of the `docker_logs` source. The shared VRL reads `message` and sets
+fields by the shape of the line. `message` and `log.record.original` stay
+unchanged.
+
+| Line | Source | Fields |
+|---|---|---|
+| JSON with `DownstreamStatus` | Traefik access log | `http.response.status_code`, `http.request.method`, `url.path`, `url.domain`, `client.address`, `starforge.duration` (seconds), `log.level` |
+| JSON with `statusCode` | Zot | HTTP fields, `client.address` (port removed), `user_agent.original`, `log.level` |
+| Other JSON object | Doco-CD | `log.level` |
+| `time=... level=... source=file.go:1 msg=...` | Node Exporter, Go slog | `log.level`, `log.origin.file.name`, `log.origin.file.line` |
+| `YYYY/MM/DD hh:mm:ss file.go:1:func() [I] text` | Forgejo | `log.level` (letter), `log.origin.file.name`, `log.origin.file.line` |
+| `<RFC 3339>  INFO target: text` | Vector | `log.level` |
+| Other text | | No new field. Status `ok`. |
+
+`severity_text` and `severity_number` come from `log.level` (section c). A
+line that starts with `{` and is not a JSON object, or a line that has the
+logfmt prefix and does not parse, gets `starforge.parse_status` = `malformed`.
+
 ## Conflict rule
 
 An application field that has an infrastructure name moves to its OTel name.
