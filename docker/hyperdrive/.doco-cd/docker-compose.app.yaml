@@ -42,6 +42,12 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+    # journald, so hyperdrive-journal ships doco-cd's own log like the other containers.
+    # Fixed tag: there is no container_name, and the tag becomes `service` in VictoriaLogs.
+    logging:
+      driver: journald
+      options:
+        tag: doco-cd
     networks:
       default:
         aliases:
