@@ -181,34 +181,27 @@ transforms:
       }
       .host = host
 
-      # UniFi CEF: classify by the sender IP only. The payload does not decide:
-      # a CEF header from any other sender stays a plain syslog row, keeps its
-      # own host and is not parsed as CEF. Add a trusted CEF sender here.
+      # Format: the payload decides, for every sender. The sender does not.
+      #   `cef`: a CEF header.
+      #   `unifi-firewall`: a rule tag `[<chain>-<letter>-<n>]` with `SRC=` and `DST=`.
+      # All other lines get no format.
+      if match(raw, r'CEF:\d+\|') {
+        ."starforge.format" = "cef"
+      } else if match(raw, r'\[[A-Za-z0-9_]+-[A-Z]-\d+\]') && contains(raw, " SRC=") && contains(raw, " DST=") {
+        ."starforge.format" = "unifi-firewall"
+      }
+
+      # Trust: the sender IP decides, not the payload. Only a trusted sender
+      # gets `host: unifi` and a UniFi source. normalize.vrl parses a format
+      # only for a UniFi source. A CEF or firewall line from any other sender
+      # keeps its own host and `source: syslog`, and gets the parse status
+      # `unsupported`. Add a trusted sender here.
       # The gateway sends from its address in the VLAN of the receiver (k8s,
       # 172.16.50.254), not from its address in the Default network.
       unifi_senders = ["172.16.50.254"]
       if includes(unifi_senders, ip) {
-        .source = "unifi-cef"
         .host = "unifi"
-        cef_at = int(find(raw, "CEF:")) ?? -1
-        if cef_at >= 0 {
-          cef, cerr = parse_cef(slice!(raw, cef_at))
-          if cerr == null {
-            .cef_vendor = cef.deviceVendor
-            .cef_product = cef.deviceProduct
-            .cef_device_version = cef.deviceVersion
-            .cef_signature = cef.deviceEventClassId
-            .cef_name = cef.name
-            .cef_severity = cef.severity
-            .service = to_string(cef.deviceProduct)
-            hdr = ["cefVersion", "deviceVendor", "deviceProduct", "deviceVersion", "deviceEventClassId", "name", "severity"]
-            for_each(cef) -> |k, v| {
-              if !includes(hdr, k) {
-                . = set!(., ["cef_ext_" + k], v)
-              }
-            }
-          }
-        }
+        .source = if ."starforge.format" == "cef" { "unifi-cef" } else { "unifi" }
       }
 
       if !exists(.service) || .service == null || .service == "" {
