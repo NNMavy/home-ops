@@ -12,7 +12,7 @@ tests:
       - insert_at: normalize
         type: log
         log_fields:
-          message: '{"event":"http request","host":"authentik.codewalker.dev","level":"info"}'
+          message: "{\"event\":\"http request\",\"host\":\"authentik.codewalker.dev\",\"level\":\"info\"}"
           host: authentik.codewalker.dev
           level: info
           kubernetes:
@@ -241,7 +241,7 @@ tests:
       - insert_at: normalize
         type: log
         log_fields:
-          message: '{"a": 1, "b":'
+          message: "{\"a\": 1, \"b\":"
           starforge.format: json
           host: haos
     outputs:
@@ -277,7 +277,7 @@ tests:
         log_fields: {message: x, starforge.format: cef}
       - insert_at: normalize
         type: log
-        log_fields: {message: '{"a":1}', starforge.format: json}
+        log_fields: {message: "{\"a\":1}", starforge.format: json}
     outputs:
       - extract_from: normalize
         conditions:

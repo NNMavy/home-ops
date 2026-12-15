@@ -271,7 +271,7 @@ transforms:
         tags:
           action: "{{ action }}"
           country: "{{ country }}"
-          entry: '{{ "event.name" }}'
+          entry: "{{ \"event.name\" }}"
 
 sinks:
   victoria_logs:

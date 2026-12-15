@@ -175,3 +175,26 @@ tests:
             source: |
               assert_eq!(.kubernetes.pod_name, "app-1")
               assert_eq!(."app.kubernetes", "from the app")
+  - name: app field named kubernetes with an object value does not replace the metadata
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"msg":"x","kubernetes":{"pod_name":"fake","cluster":"c1"}}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.kubernetes.pod_name, "app-1")
+              assert_eq!(.kubernetes.pod_namespace, "default")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(."k8s.node.name", "k8s-1")
+              assert_eq!(."service.name", "app")
+              assert_eq!(."app.kubernetes", {"pod_name": "fake", "cluster": "c1"})
