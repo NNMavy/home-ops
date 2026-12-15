@@ -805,6 +805,25 @@ tests:
               assert_eq!(."service.name", "INF")
               assert_eq!(.syslog_msg, "state: UNKNOWN -> MANAGED")
 
+  - name: switch line with an upper case MAC address keeps the value as received
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.202
+          message: '<14>officesw01 0123456789AB,USW_FLEX_MINI-2.1.6.762: ND: x'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<14>officesw01 0123456789AB,USW_FLEX_MINI-2.1.6.762: ND: x")
+              assert_eq!(."starforge.device.mac", "0123456789AB")
+              assert_eq!(."starforge.device.model", "USW_FLEX_MINI")
+              assert_eq!(.syslog_hostname, "officesw01")
+              assert_eq!(."service.name", "ND")
+              assert_eq!(.syslog_msg, "x")
+
   - name: switch format from an unknown sender keeps the sender ip as host
     inputs:
       - insert_at: syslog

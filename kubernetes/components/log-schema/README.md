@@ -265,7 +265,7 @@ only. `message` and `log.record.original` stay the full line.
 |---|---|
 | `<pri>` (0-191) | `syslog_priority` (integer), `level` (the severity name) and `syslog_facility` |
 | `name` | `syslog_hostname` |
-| `mac` | `starforge.device.mac` |
+| `mac` (12 hexadecimal digits) | `starforge.device.mac`, with the letter case as received |
 | `MODEL` | `starforge.device.model` |
 | `version` | `starforge.device.firmware` |
 | `TAG` | `service.name` |

@@ -189,7 +189,7 @@ transforms:
         # Step 2: the UniFi device header, only at the start of the line. The
         # name is the value that the sender gives. It is not proof of the
         # device identity, so it goes to `syslog_hostname` only, not to `host`.
-        dm, derr = parse_regex(raw, r'^(?s)(?:<\d{1,3}>)?(?P<name>[^\s:\[\]]{1,63}) (?P<mac>[0-9a-f]{12}),(?P<model>[A-Za-z0-9_]{1,32})-(?P<fw>\d[0-9.+]{0,31}): (?:(?P<tag>[A-Za-z0-9_-]{1,32}): )?(?P<msg>.*)$')
+        dm, derr = parse_regex(raw, r'^(?s)(?:<\d{1,3}>)?(?P<name>[^\s:\[\]]{1,63}) (?P<mac>[0-9A-Fa-f]{12}),(?P<model>[A-Za-z0-9_]{1,32})-(?P<fw>\d[0-9.+]{0,31}): (?:(?P<tag>[A-Za-z0-9_-]{1,32}): )?(?P<msg>.*)$')
         if derr == null {
           .syslog_hostname = dm.name
           ."starforge.device.mac" = dm.mac
