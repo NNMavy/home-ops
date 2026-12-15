@@ -23,6 +23,22 @@ spec:
           for: 10m
           labels:
             severity: warning
+        - alert: LogRowsTooOld
+          annotations:
+            summary: VictoriaLogs rejected log rows that are older than the retention period
+            description: >-
+              VictoriaLogs rejected {{ $value | humanize }} rows in the last 15 minutes with the
+              reason `too_small_timestamp`. The rows are older than the retention period (14
+              days). The usual cause is a backfill: a source sends its old entries again, for
+              example the Vector add-on on HAOS after an add-on update or restart. The pipeline
+              does not change `_time`, so VictoriaLogs does not store these rows. First check: in
+              VictoriaLogs, find the `vlsingle` warnings with "too small timestamp" and read the
+              host and the event date. Then ask if the source restarted.
+          expr: |
+            sum(increase(vl_rows_dropped_total{reason="too_small_timestamp"}[15m])) > 0
+          for: 0m
+          labels:
+            severity: warning
         - alert: LogSourceSilent
           annotations:
             summary: Host k8s-0 sent no logs for 30 minutes
