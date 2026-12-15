@@ -39,8 +39,8 @@
         },
         "query": {
           "type": "fieldValue",
-          "field": "host",
-          "query": "-kubernetes.pod_namespace:* host:*",
+          "field": "host.name",
+          "query": "-kubernetes.pod_namespace:* host.name:*",
           "limit": 1000,
           "refId": "var-host"
         },
@@ -69,8 +69,8 @@
         },
         "query": {
           "type": "fieldValue",
-          "field": "service",
-          "query": "-kubernetes.pod_namespace:* host:~`^(${host:regex})$`",
+          "field": "service.name",
+          "query": "-kubernetes.pod_namespace:* host.name:~`^(${host:regex})$`",
           "limit": 1000,
           "refId": "var-service"
         },
@@ -198,7 +198,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "-kubernetes.pod_namespace:* host:~`^(${host:regex})$` service:~`^(${service:regex})$` _msg:~`(?i)$search` | stats by (host) count() n",
+          "expr": "-kubernetes.pod_namespace:* host.name:~`^(${host:regex})$` service.name:~`^(${service:regex})$` _msg:~`(?i)$search` | copy host.name as host | stats by (host) count() n",
           "refId": "A",
           "queryType": "statsRange"
         }
@@ -255,7 +255,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "-kubernetes.pod_namespace:* host:~`^(${host:regex})$` service:~`^(${service:regex})$` _msg:~`(?i)$search` | format \"[<host>/<service>] <_msg>\" as _msg | sort by (_time desc) | limit 1000",
+          "expr": "-kubernetes.pod_namespace:* host.name:~`^(${host:regex})$` service.name:~`^(${service:regex})$` _msg:~`(?i)$search` | format \"[<host.name>/<service.name>] <_msg>\" as _msg | sort by (_time desc) | limit 1000",
           "refId": "A",
           "queryType": "instant"
         }

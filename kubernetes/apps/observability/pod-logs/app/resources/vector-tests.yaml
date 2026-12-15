@@ -1,0 +1,271 @@
+---
+# Offline unit tests for vector.yaml. Not mounted in the pod. Run from this
+# directory with a Vector binary of the same version as the image. The
+# `normalize` transform loads /etc/log-schema/normalize.vrl, so point that path
+# at the component file in a scratch copy of vector.yaml first:
+#   vector validate --no-environment vector.yaml
+#   vector test vector.yaml vector-tests.yaml
+# An input is the entry that the kubernetes_logs source makes: the raw line in
+# `message`, `stream`, `file`, `timestamp` and the `kubernetes` object.
+tests:
+  - name: authentik row (JSON line with a host field)
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"event":"/health/live/","host":"10.244.1.150:9000","level":"info","method":"GET","path":"/health/live/","status":"200"}'
+          stream: stdout
+          kubernetes:
+            container_name: server
+            pod_name: authentik-server-f97ffb558-dnpzv
+            pod_namespace: security
+            pod_node_name: k8s-1
+            pod_labels:
+              app.kubernetes.io/name: authentik
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event, "/health/live/")
+              assert_eq!(."server.address", "10.244.1.150:9000")
+              assert!(!exists(.host))
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(."k8s.node.name", "k8s-1")
+              assert_eq!(."starforge.source", "kubernetes")
+              assert_eq!(."service.name", "server")
+              assert_eq!(."log.iostream", "stdout")
+              assert!(!exists(.stream))
+              assert_eq!(.kubernetes.pod_namespace, "security")
+              assert_eq!(.kubernetes.pod_name, "authentik-server-f97ffb558-dnpzv")
+              assert_eq!(.kubernetes.container_name, "server")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.method, "GET")
+              assert_eq!(.status, "200")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(.message))
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "{\"event\":\"/health/live/\",\"host\":\"10.244.1.150:9000\",\"level\":\"info\",\"method\":\"GET\",\"path\":\"/health/live/\",\"status\":\"200\"}")
+              assert_eq!(orig.stream, "stdout")
+              assert_eq!(orig.kubernetes.pod_node_name, "k8s-1")
+
+  - name: envoy access log row (JSON line without a message field)
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{":authority":"app.codewalker.dev","x-forwarded-for":"203.0.113.9","response_code":200,"method":"GET","path":"/","start_time":"2026-12-15T13:00:00.000Z"}'
+          stream: stdout
+          kubernetes:
+            container_name: envoy
+            pod_name: envoy-network-envoy-external-abc
+            pod_namespace: network
+            pod_node_name: k8s-0
+            pod_labels:
+              gateway.envoyproxy.io/owning-gateway-name: envoy-external
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.message))
+              assert_eq!(."url.domain", "app.codewalker.dev")
+              assert!(!exists(.":authority"))
+              assert_eq!(."x-forwarded-for", "203.0.113.9")
+              assert_eq!(.response_code, 200)
+              assert_eq!(."host.name", "k8s-0")
+              assert_eq!(."service.name", "envoy")
+              assert_eq!(.kubernetes.pod_labels."gateway.envoyproxy.io/owning-gateway-name", "envoy-external")
+              assert_eq!(.severity_number, 0)
+              assert_eq!(."starforge.parse_status", "ok")
+              orig = parse_json!(string!(."log.record.original"))
+              assert!(is_string(orig.message))
+
+  - name: Renovate pino row (numeric level)
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"level":50,"time":1765803600000,"msg":"Repository failed","name":"renovate","hostname":"renovate-abc","repository":"starforge/home-ops"}'
+          stream: stdout
+          kubernetes:
+            container_name: renovate
+            pod_name: renovate-29000-abc
+            pod_namespace: automation
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.msg, "Repository failed")
+              assert_eq!(.level, 50)
+              assert_eq!(.severity_text, 50)
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.time, 1765803600000)
+              assert_eq!(.hostname, "renovate-abc")
+              assert_eq!(."host.name", "k8s-2")
+              assert_eq!(."service.name", "renovate")
+
+  - name: plain text row
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'E1215 13:00:00.123456       1 reflector.go:200] failed to list *v1.Pod: connection refused'
+          stream: stderr
+          kubernetes:
+            container_name: kube-proxy
+            pod_name: kube-proxy-x1
+            pod_namespace: kube-system
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "E1215 13:00:00.123456       1 reflector.go:200] failed to list *v1.Pod: connection refused")
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(."host.name", "k8s-0")
+              assert_eq!(."service.name", "kube-proxy")
+              assert_eq!(."starforge.source", "kubernetes")
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.parse_error))
+              assert_eq!(."starforge.parse_status", "ok")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "E1215 13:00:00.123456       1 reflector.go:200] failed to list *v1.Pod: connection refused")
+
+  - name: line that starts with a brace but is not JSON keeps its text
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{not json'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "{not json")
+              assert_eq!(.parse_error, "line starts with a brace but is not a JSON object")
+              assert_eq!(."starforge.parse_status", "malformed")
+
+  - name: app field named kubernetes does not replace the metadata
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"msg":"x","kubernetes":"from the app"}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.kubernetes.pod_name, "app-1")
+              assert_eq!(."app.kubernetes", "from the app")
+  - name: app field named kubernetes with an object value does not replace the metadata
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"msg":"x","kubernetes":{"pod_name":"fake","cluster":"c1"}}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.kubernetes.pod_name, "app-1")
+              assert_eq!(.kubernetes.pod_namespace, "default")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(."k8s.node.name", "k8s-1")
+              assert_eq!(."service.name", "app")
+              assert_eq!(."app.kubernetes", {"pod_name": "fake", "cluster": "c1"})
+
+  - name: app keys with pipeline or schema names move to app.<key>
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"msg":"x","log.record.original":"APP","service.name":"appsvc","severity_number":99,"starforge.receipt_time":"T","host.name":"apphost","k8s.node.name":"appnode","kubernetes.pod_name":"fake","file":"main.go","source_type":"app","timestamp":"2020-01-01T00:00:00Z","level":"error"}'
+          stream: stdout
+          file: /var/log/pods/default_app-1_u/app/0.log
+          timestamp: '2026-12-15T12:00:00Z'
+          source_type: kubernetes_logs
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              # Pipeline values win.
+              orig = parse_json!(."log.record.original")
+              assert_eq!(orig.message, "{\"msg\":\"x\",\"log.record.original\":\"APP\",\"service.name\":\"appsvc\",\"severity_number\":99,\"starforge.receipt_time\":\"T\",\"host.name\":\"apphost\",\"k8s.node.name\":\"appnode\",\"kubernetes.pod_name\":\"fake\",\"file\":\"main.go\",\"source_type\":\"app\",\"timestamp\":\"2020-01-01T00:00:00Z\",\"level\":\"error\"}")
+              assert_eq!(."service.name", "app")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(."k8s.node.name", "k8s-1")
+              assert_eq!(.kubernetes.pod_name, "app-1")
+              assert_eq!(.file, "/var/log/pods/default_app-1_u/app/0.log")
+              assert_eq!(.source_type, "kubernetes_logs")
+              assert!(."starforge.receipt_time" != "T")
+              assert!(!exists(."kubernetes.pod_name"))
+              # App values stay, unchanged, under app.<key>.
+              assert_eq!(."app.log.record.original", "APP")
+              assert_eq!(."app.service.name", "appsvc")
+              assert_eq!(."app.severity_number", 99)
+              assert_eq!(."app.starforge.receipt_time", "T")
+              assert_eq!(."app.host.name", "apphost")
+              assert_eq!(."app.k8s.node.name", "appnode")
+              assert_eq!(."app.kubernetes.pod_name", "fake")
+              assert_eq!(."app.file", "main.go")
+              assert_eq!(."app.source_type", "app")
+              assert_eq!(."app.timestamp", "2020-01-01T00:00:00Z")
+              # Ordinary app keys keep their names.
+              assert_eq!(.msg, "x")
+              assert_eq!(.level, "error")
+              assert_eq!(.severity_text, "error")
+
+  - name: app key message is the log text, not a conflict
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"message":"hello","stream":"app-stream"}'
+          stream: stderr
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "hello")
+              assert_eq!(.stream, "app-stream")
+              assert_eq!(."log.iostream", "stderr")
+              assert!(!exists(."app.message"))

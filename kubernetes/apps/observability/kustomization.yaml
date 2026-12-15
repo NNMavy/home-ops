@@ -21,6 +21,7 @@ resources:
   - ./log-ingest/ks.yaml
   - ./node-exporter/ks.yaml
   - ./ntfy/ks.yaml
+  - ./pod-logs/ks.yaml
   - ./prometheus-adapter/ks.yaml
   - ./silence-operator/ks.yaml
   - ./smartctl-exporter/ks.yaml

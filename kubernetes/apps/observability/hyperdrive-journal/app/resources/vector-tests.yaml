@@ -16,11 +16,11 @@ tests:
           host: hyperdrive
           message: '{"level":"info","ts":1.7e9,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"172.18.0.2","client_ip":"8.8.8.8","proto":"HTTP/2.0","method":"GET","host":"hyperdrive-gatus.codewalker.dev","uri":"/api/v1/endpoints/statuses"},"status":200}'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.entry, "caddy-site")
+              assert_eq!(."event.name", "caddy-site")
               assert_eq!(.action, "allowed")
               assert_eq!(.src_ip, "8.8.8.8")
               assert_eq!(.country, "US")
@@ -28,7 +28,7 @@ tests:
               assert_eq!(.as_org, "Google LLC")
               assert_eq!(.http_host, "hyperdrive-gatus.codewalker.dev")
               assert_eq!(.http_status, 200)
-              assert_eq!(.service, "caddy-l4")
+              assert_eq!(."service.name", "caddy-l4")
 
   - name: caddy-site blocked (abort, status 0)
     inputs:
@@ -40,11 +40,11 @@ tests:
           host: hyperdrive
           message: '{"level":"info","logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"172.18.0.2","client_ip":"1.1.1.1","method":"GET","host":"hyperdrive-metrics.codewalker.dev","uri":"/"},"status":0}'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.entry, "caddy-site")
+              assert_eq!(."event.name", "caddy-site")
               assert_eq!(.action, "blocked")
               assert_eq!(.src_ip, "1.1.1.1")
               assert_eq!(.country, "AU")
@@ -58,7 +58,7 @@ tests:
           SYSLOG_IDENTIFIER: caddy-l4
           message: '{"logger":"http.log.access.log0","request":{"remote_ip":"8.8.8.8","host":"x.codewalker.dev"},"status":401}'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
@@ -84,11 +84,11 @@ tests:
           host: hyperdrive
           message: 'crowdsec: IN=eth0 OUT= MAC=aa:bb SRC=8.8.8.8 DST=203.0.113.5 LEN=60 TOS=0x00 PROTO=TCP SPT=40000 DPT=443 WINDOW=64240 SYN'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.entry, "firewall-bouncer")
+              assert_eq!(."event.name", "firewall-bouncer")
               assert_eq!(.action, "blocked")
               assert_eq!(.src_ip, "8.8.8.8")
               assert_eq!(.country, "US")
@@ -104,11 +104,11 @@ tests:
           host: hyperdrive
           message: '[UFW BLOCK] IN=eth0 OUT= MAC=aa:bb SRC=1.1.1.1 DST=203.0.113.5 LEN=44 PROTO=UDP SPT=5000 DPT=51820 LEN=24'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.entry, "ufw")
+              assert_eq!(."event.name", "ufw")
               assert_eq!(.action, "blocked")
               assert_eq!(.src_ip, "1.1.1.1")
               assert_eq!(.country, "AU")
@@ -132,11 +132,11 @@ tests:
           SYSLOG_IDENTIFIER: sshd
           message: 'Accepted publickey for ubuntu from 8.8.8.8 port 51234 ssh2: ED25519 SHA256:abc'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.entry, "ssh")
+              assert_eq!(."event.name", "ssh")
               assert_eq!(.action, "allowed")
               assert_eq!(.src_ip, "8.8.8.8")
 
@@ -149,11 +149,11 @@ tests:
           SYSLOG_IDENTIFIER: sshd
           message: 'Failed password for invalid user admin from 1.1.1.1 port 4444 ssh2'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.entry, "ssh")
+              assert_eq!(."event.name", "ssh")
               assert_eq!(.action, "blocked")
               assert_eq!(.src_ip, "1.1.1.1")
 
@@ -166,7 +166,7 @@ tests:
           SYSLOG_IDENTIFIER: sshd-session
           message: 'Invalid user oracle from 8.8.8.8 port 2222'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
@@ -200,7 +200,7 @@ tests:
           _TRANSPORT: kernel
           message: '[UFW BLOCK] IN=eth0 SRC=10.1.2.3 DST=203.0.113.5 PROTO=TCP DPT=22'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
@@ -232,16 +232,16 @@ tests:
           requests: '7'
           timestamp: '2026-12-12T10:07:27.212809886Z'
           # Mixed case and a port on purpose: http_host is lowercased, port stripped.
-          '":authority"': 'Authentik.codewalker.dev:443'
+          '"url.domain"': 'Authentik.codewalker.dev:443'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.host, "cluster")
+              assert_eq!(."host.name", "cluster")
               assert_eq!(.http_host, "authentik.codewalker.dev")
               assert_eq!(.message, "envoy-external 8.8.8.8 authentik.codewalker.dev status 200 requests 7")
-              assert_eq!(.entry, "cluster-site")
+              assert_eq!(."event.name", "cluster-site")
               assert_eq!(.action, "allowed")
               assert_eq!(.src_ip, "8.8.8.8")
               assert_eq!(.country, "US")
@@ -258,7 +258,7 @@ tests:
           response_code: '403'
           requests: '2'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
@@ -275,7 +275,7 @@ tests:
           x-forwarded-for: '8.8.8.8'
           response_code: '200'
           requests: '1'
-          '":authority"': 'zipline.codewalker.dev'
+          '"url.domain"': 'zipline.codewalker.dev'
       # Second event: a different client IP is how the condition below tells
       # the two events apart.
       - insert_at: envoy_classify
@@ -284,9 +284,9 @@ tests:
           x-forwarded-for: '8.8.4.4'
           response_code: '200'
           requests: '1'
-          '":authority"': ''
+          '"url.domain"': ''
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
@@ -304,16 +304,16 @@ tests:
           x-forwarded-for: '8.8.8.8'
           response_code: '200'
           requests: '1'
-          '":authority"': '[2001:DB8::1]:443'
+          '"url.domain"': '[2001:DB8::1]:443'
       - insert_at: envoy_classify
         type: log
         log_fields:
           x-forwarded-for: '8.8.4.4'
           response_code: '200'
           requests: '1'
-          '":authority"': '[2001:db8::1]'
+          '"url.domain"': '[2001:db8::1]'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
@@ -369,14 +369,14 @@ tests:
           PRIORITY: '6'
           message: 'Server listening on 0.0.0.0 port 22.'
     outputs:
-      - extract_from: journal_all
+      - extract_from: normalize_journal
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.entry, "other")
-              assert_eq!(.source, "journald")
-              assert_eq!(.host, "hyperdrive")
-              assert_eq!(.service, "ssh.service")
+              assert_eq!(."event.name", "other")
+              assert_eq!(."starforge.source", "journald")
+              assert_eq!(."host.name", "hyperdrive")
+              assert_eq!(."service.name", "ssh.service")
               assert_eq!(.level, "info")
               assert_eq!(._SYSTEMD_UNIT, "ssh.service")
               assert_eq!(._TRANSPORT, "syslog")
@@ -394,12 +394,12 @@ tests:
           PRIORITY: '3'
           message: 'Out of memory: Killed process 1234 (foo)'
     outputs:
-      - extract_from: journal_all
+      - extract_from: normalize_journal
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.entry, "other")
-              assert_eq!(.service, "kernel")
+              assert_eq!(."event.name", "other")
+              assert_eq!(."service.name", "kernel")
               assert_eq!(.level, "err")
     no_outputs_from: [geo]
 
@@ -415,12 +415,12 @@ tests:
           PRIORITY: '3'
           message: 'unable to reach the API'
     outputs:
-      - extract_from: journal_all
+      - extract_from: normalize_journal
         conditions:
           - type: vrl
             source: |
               assert_eq!(.level, "err")
-              assert_eq!(.service, "crowdsec.service")
+              assert_eq!(."service.name", "crowdsec.service")
               assert_eq!(._PID, "812")
               assert!(!exists(.metadata))
 
@@ -435,11 +435,11 @@ tests:
           PRIORITY: '6'
           message: '{"level":"info","logger":"tls.obtain","msg":"certificate obtained"}'
     outputs:
-      - extract_from: journal_all
+      - extract_from: normalize_journal
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.service, "caddy-l4")
+              assert_eq!(."service.name", "caddy-l4")
 
   - name: traffic entry does not reach journal_all
     inputs:
@@ -450,9 +450,74 @@ tests:
           SYSLOG_IDENTIFIER: sshd
           message: 'Accepted publickey for root from 8.8.8.8 port 5000 ssh2'
     outputs:
-      - extract_from: geo
+      - extract_from: normalize_traffic
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.entry, "ssh")
+              assert_eq!(."event.name", "ssh")
     no_outputs_from: [journal_all]
+
+  # One case per source path: `log.record.original` and `severity_number`.
+  - name: journald entry keeps the received entry and maps PRIORITY
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: syslog
+          _SYSTEMD_UNIT: ssh.service
+          SYSLOG_IDENTIFIER: sshd
+          PRIORITY: '3'
+          message: 'Server broke'
+    outputs:
+      - extract_from: normalize_journal
+        conditions:
+          - type: vrl
+            source: |
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.PRIORITY, "3")
+              assert_eq!(orig.message, "Server broke")
+              assert_eq!(orig.SYSLOG_IDENTIFIER, "sshd")
+              assert!(!exists(orig."log.record.original"))
+              assert!(!exists(orig.metadata))
+              assert_eq!(.severity_number, 17)
+
+  - name: traffic row keeps the received entry and has a severity number
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          PRIORITY: '6'
+          message: 'IN=eth0 [UFW BLOCK] SRC=8.8.8.8 DST=1.2.3.4 PROTO=TCP DPT=22'
+    outputs:
+      - extract_from: normalize_traffic
+        conditions:
+          - type: vrl
+            source: |
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig._TRANSPORT, "kernel")
+              assert_eq!(."event.name", "ufw")
+              assert_eq!(."starforge.source", "journald")
+              assert!(is_integer(.severity_number))
+
+  - name: envoy-external row keeps the aggregated row as received
+    inputs:
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          x-forwarded-for: '8.8.8.8'
+          response_code: '200'
+          requests: '7'
+          timestamp: '2026-12-12T10:07:27.212809886Z'
+          '"url.domain"': 'zipline.codewalker.dev'
+    outputs:
+      - extract_from: normalize_traffic
+        conditions:
+          - type: vrl
+            source: |
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.requests, "7")
+              assert_eq!(orig."x-forwarded-for", "8.8.8.8")
+              assert_eq!(."starforge.source", "victorialogs")
+              assert_eq!(."host.name", "cluster")
+              assert!(is_integer(.severity_number))
