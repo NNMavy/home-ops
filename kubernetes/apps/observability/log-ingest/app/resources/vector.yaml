@@ -185,9 +185,14 @@ transforms:
       #   `cef`: a CEF header.
       #   `unifi-firewall`: a rule tag `[<chain>-<letter>-<n>]` with `SRC=` and `DST=`.
       # All other lines get no format.
-      if match(raw, r'CEF:\d+\|') {
+      # The marker must be at the start of the line: after the optional syslog
+      # priority, time and one or two host tokens (no `:` or `[` in a token, so
+      # a program tag such as `dnsmasq-dhcp[1]:` does not count). The text of a
+      # log line can come from a network client (a host name, an SSID). A
+      # marker in that text must not set a format.
+      if match(raw, r'^(?:<\d+>)?(?:[A-Z][a-z]{2} +\d+ [\d:]+ (?:[^\s:\[\]]+ ){1,2})?CEF:\d+\|') {
         ."starforge.format" = "cef"
-      } else if match(raw, r'\[[A-Za-z0-9_]+-[A-Z]-\d+\]') && contains(raw, " SRC=") && contains(raw, " DST=") {
+      } else if match(raw, r'^(?:<\d+>)?(?:[A-Z][a-z]{2} +\d+ [\d:]+ (?:[^\s:\[\]]+ ){1,2})?\[[A-Za-z0-9_]+-[A-Z]-\d+\] ') && contains(raw, " SRC=") && contains(raw, " DST=") {
         ."starforge.format" = "unifi-firewall"
       }
 

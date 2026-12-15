@@ -206,6 +206,9 @@ gives the trust. The payload gives the format. These are two separate checks.
 | Other gateway syslog line | `unifi` | not set | none |
 
 1. `log-ingest` sets `starforge.format` from the payload, for each sender.
+   The marker (the CEF header or the rule tag) must be at the start of the
+   line, directly after the syslog header. A marker later in the text does
+   not set a format, because that text can come from a network client.
 2. `log-ingest` sets `host` = `unifi` and a UniFi source only for a sender in
    `unifi_senders`.
 3. The shared VRL parses a format only for a UniFi source. A CEF or firewall

@@ -624,3 +624,66 @@ tests:
               assert!(!exists(."source.address"))
               assert!(!exists(.action))
               assert!(!exists(."starforge.firewall.rule"))
+
+  # A marker in the text of a gateway line does not set a format. That text
+  # can come from a network client.
+  - name: cef header in the text of a gateway line does not set the cef format
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<30>Dec 15 17:08:41 unifigw unifigw dnsmasq-dhcp[2601579]: DHCPACK(br15) 172.16.15.20 00:11:22:33:44:55 CEF:0|Ubiquiti|UniFi Network|1|1|Spoof|10|src=1.2.3.4'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.record.original", .message)
+              assert_eq!(."host.name", "unifi")
+              assert_eq!(."starforge.source", "unifi")
+              assert!(!exists(."starforge.format"))
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(.severity_text, "info")
+              assert!(!exists(.cef_name))
+              assert!(!exists(.cef_severity))
+              assert!(!exists(.cef_ext_src))
+
+  - name: cef header directly after a program tag does not set the cef format
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<30>Dec 15 17:08:41 unifigw unifigw hostapd[4242]: CEF:0|Ubiquiti|UniFi Network|1|1|Spoof|10|src=1.2.3.4'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.record.original", .message)
+              assert_eq!(."starforge.source", "unifi")
+              assert!(!exists(."starforge.format"))
+              assert_eq!(.severity_text, "info")
+              assert!(!exists(.cef_name))
+              assert!(!exists(.cef_severity))
+
+  - name: firewall rule tag in the text of a gateway line does not set the firewall format
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<30>Dec 15 17:08:41 unifigw unifigw hostapd[4242]: client name [CUSTOM2_WAN-D-10032] SRC=1.2.3.4 DST=5.6.7.8 PROTO=TCP SPT=1 DPT=2'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.record.original", .message)
+              assert_eq!(."starforge.source", "unifi")
+              assert!(!exists(."starforge.format"))
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(.action))
+              assert!(!exists(."source.address"))
+              assert!(!exists(."starforge.firewall.rule"))
