@@ -193,3 +193,43 @@ if e_fmt == "cef" && e_src == "unifi-cef" {
     ."starforge.parse_status" = "malformed"
   }
 }
+
+# UniFi gateway firewall line, iptables LOG (#1388). The caller sets the source
+# `unifi` only for a trusted sender.
+if e_fmt == "unifi-firewall" && e_src == "unifi" {
+  # Each field comes from the first match of its key: `LEN=` and `ID=` can
+  # occur twice in one line. A key that is absent gives no field.
+  m, e = parse_regex(e_raw, r'\[(?P<rule>[A-Za-z0-9_]+-(?P<act>[A-Z])-\d+)\]')
+  if e == null {
+    ."starforge.firewall.rule" = m.rule
+    # The letter in the rule tag is the action. The severity is not.
+    if m.act == "A" {
+      .action = "allowed"
+    } else if m.act == "D" || m.act == "R" {
+      .action = "blocked"
+    }
+  }
+  m, e = parse_regex(e_raw, r'\bDESCR="(?P<v>[^"]*)"')
+  if e == null { ."starforge.firewall.rule_description" = m.v }
+  m, e = parse_regex(e_raw, r'\bIN=(?P<v>[^\s=]+)')
+  if e == null { ."starforge.in_interface" = m.v }
+  m, e = parse_regex(e_raw, r'\bOUT=(?P<v>[^\s=]+)')
+  if e == null { ."starforge.out_interface" = m.v }
+  m, e = parse_regex(e_raw, r'\bSRC=(?P<v>[^\s=]+)')
+  if e == null { ."source.address" = m.v }
+  m, e = parse_regex(e_raw, r'\bDST=(?P<v>[^\s=]+)')
+  if e == null { ."destination.address" = m.v }
+  m, e = parse_regex(e_raw, r'\bSPT=(?P<v>\d+)')
+  if e == null { ."source.port" = to_int(m.v) ?? m.v }
+  m, e = parse_regex(e_raw, r'\bDPT=(?P<v>\d+)')
+  if e == null { ."destination.port" = to_int(m.v) ?? m.v }
+  m, e = parse_regex(e_raw, r'\bPROTO=(?P<v>[^\s=]+)')
+  if e == null { ."network.transport" = downcase(string(m.v) ?? "") }
+  m, e = parse_regex(e_raw, r'\bLEN=(?P<v>\d+)')
+  if e == null { ."starforge.ip_length" = to_int(m.v) ?? m.v }
+  if exists(."source.address") && exists(."destination.address") {
+    ."starforge.parse_status" = "ok"
+  } else {
+    ."starforge.parse_status" = "malformed"
+  }
+}

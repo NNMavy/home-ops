@@ -518,3 +518,152 @@ tests:
               assert_eq!(."starforge.source", "syslog")
               assert!(!exists(.cef_vendor))
               assert!(!exists(.cef_ext_src))
+
+  # --- e. Format parsers: UniFi firewall line (#1388) -------------------------
+  - name: unifi firewall tcp row gets the network fields
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: unifi
+          source: unifi
+          service: unifigw
+          level: notice
+          starforge.format: unifi-firewall
+          message: "<13>Dec 15 14:53:49 unifigw unifigw [CUSTOM2_WAN-A-10000] DESCR=\"vpn-wan Allow All\" IN=br90 OUT=wgclt1 MAC=94:2a:6f:f2:8f:15:e2:d9:70:47:5c:d9:08:00 SRC=172.16.90.10 DST=49.86.40.227 LEN=60 TOS=00 PREC=0x00 TTL=63 ID=17305 DF PROTO=TCP SPT=45203 DPT=25885 SEQ=1950090636 ACK=0 WINDOW=35840 SYN URGP=0 MARK=0x21670000 "
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>Dec 15 14:53:49 unifigw unifigw [CUSTOM2_WAN-A-10000] DESCR=\"vpn-wan Allow All\" IN=br90 OUT=wgclt1 MAC=94:2a:6f:f2:8f:15:e2:d9:70:47:5c:d9:08:00 SRC=172.16.90.10 DST=49.86.40.227 LEN=60 TOS=00 PREC=0x00 TTL=63 ID=17305 DF PROTO=TCP SPT=45203 DPT=25885 SEQ=1950090636 ACK=0 WINDOW=35840 SYN URGP=0 MARK=0x21670000 ")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "unifigw")
+              assert_eq!(.severity_text, "notice")
+              assert_eq!(.severity_number, 10)
+              assert_eq!(.action, "allowed")
+              assert_eq!(."starforge.firewall.rule", "CUSTOM2_WAN-A-10000")
+              assert_eq!(."starforge.firewall.rule_description", "vpn-wan Allow All")
+              assert_eq!(."starforge.in_interface", "br90")
+              assert_eq!(."starforge.out_interface", "wgclt1")
+              assert_eq!(."source.address", "172.16.90.10")
+              assert_eq!(."destination.address", "49.86.40.227")
+              assert_eq!(."source.port", 45203)
+              assert_eq!(."destination.port", 25885)
+              assert_eq!(."network.transport", "tcp")
+              assert_eq!(."starforge.ip_length", 60)
+
+  - name: unifi firewall udp row uses the first LEN
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          source: unifi
+          level: notice
+          starforge.format: unifi-firewall
+          message: "<13>Dec 15 14:53:50 unifigw unifigw [LAN_CUSTOM3-A-10000] DESCR=\"Test\" IN=br40 OUT=br50 MAC=94:2a:6f:f2:8f:15:f0:9f:c2:3c:e3:3a:08:00 SRC=172.16.40.102 DST=172.16.50.104 LEN=267 TOS=00 PREC=0x00 TTL=63 ID=47937 DF PROTO=UDP SPT=46309 DPT=514 LEN=247 MARK=0x21940000 "
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.ip_length", 267)
+              assert_eq!(."network.transport", "udp")
+              assert_eq!(."source.port", 46309)
+              assert_eq!(."destination.port", 514)
+
+  - name: unifi firewall icmp row has no ports
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          source: unifi
+          level: notice
+          starforge.format: unifi-firewall
+          message: "<13>Dec 15 14:50:33 unifigw unifigw [CUSTOM3_CUSTOM3-A-10001] DESCR=\"Allow All Servers\" IN=br50 OUT=br13 MAC=94:2a:6f:f2:8f:15:88:ae:dd:66:b2:e3:08:00 SRC=172.16.50.12 DST=172.16.13.11 LEN=56 TOS=00 PREC=0x00 TTL=62 ID=61112 DF PROTO=ICMP TYPE=8 CODE=0 ID=29692 SEQ=35544 MARK=0x21940000 "
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."network.transport", "icmp")
+              assert_eq!(."source.address", "172.16.50.12")
+              assert_eq!(."starforge.ip_length", 56)
+              assert!(!exists(."source.port"))
+              assert!(!exists(."destination.port"))
+
+  # The action comes from the letter in the rule tag. The severity stays
+  # `notice` for a drop.
+  - name: unifi firewall drop row is blocked and keeps its severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          source: unifi
+          level: notice
+          starforge.format: unifi-firewall
+          message: "<13>Dec 15 14:18:52 unifigw unifigw [CUSTOM2_WAN-D-10032] DESCR=\"iot-wan Block All\" IN=br15 OUT=ppp0 MAC=94:2a:6f:f2:8f:15:28:37:2f:37:17:44:08:00 SRC=172.16.15.75 DST=35.242.243.136 LEN=44 TOS=00 PREC=0x00 TTL=254 ID=20511 PROTO=TCP SPT=58458 DPT=443 SEQ=3937121400 ACK=0 WINDOW=5760 SYN URGP=0 MARK=0x21940000 "
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.action, "blocked")
+              assert_eq!(."starforge.firewall.rule", "CUSTOM2_WAN-D-10032")
+              assert_eq!(.severity_text, "notice")
+              assert_eq!(.severity_number, 10)
+
+  - name: unifi firewall row with an empty OUT and an unknown letter
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          source: unifi
+          starforge.format: unifi-firewall
+          message: "<13>Dec 15 14:18:52 unifigw unifigw [WAN_LOCAL-X-10] DESCR=\"\" IN=ppp0 OUT= SRC=1.2.3.4 DST=5.6.7.8 LEN=44 PROTO=TCP SPT=1 DPT=2 "
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."starforge.firewall.rule", "WAN_LOCAL-X-10")
+              assert_eq!(."starforge.firewall.rule_description", "")
+              assert_eq!(."starforge.in_interface", "ppp0")
+              assert!(!exists(.action))
+              assert!(!exists(."starforge.out_interface"))
+
+  - name: unifi firewall row with no address is malformed and stays
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          source: unifi
+          starforge.format: unifi-firewall
+          message: "[CUSTOM2_WAN-A-10000] DESCR=\"x\" IN=br90 SRC= DST= "
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "[CUSTOM2_WAN-A-10000] DESCR=\"x\" IN=br90 SRC= DST= ")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert!(!exists(."source.address"))
+
+  - name: firewall row with a source that is not unifi is not parsed
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          source: syslog
+          starforge.format: unifi-firewall
+          message: "<13>Dec 15 14:53:49 fake fake [CUSTOM2_WAN-A-10000] DESCR=\"x\" IN=br90 OUT=wg SRC=1.2.3.4 DST=5.6.7.8 LEN=60 PROTO=TCP SPT=1 DPT=2 "
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "unsupported")
+              assert!(!exists(."source.address"))
+              assert!(!exists(.action))
+              assert!(!exists(."starforge.firewall.rule"))
