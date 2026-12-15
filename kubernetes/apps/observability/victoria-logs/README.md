@@ -2,6 +2,34 @@
 
 VictoriaLogs keeps log rows for 14 days (`server.retentionPeriod` in `app/helmrelease.yaml`). It rejects a row when its event time (`_time`) is too old. The counter `vl_rows_dropped_total{reason="too_small_timestamp"}` counts these rows. The alert `LogRowsTooOld` (`kube-prometheus-stack/app/prometheusrules/logs.yaml`) fires when the counter increases.
 
+## Large log records
+
+`server.extraArgs.insert.maxLineSizeBytes` sets the VictoriaLogs input line limit to 1,048,576 bytes (1 MiB). The default is 262,144 bytes. For `/insert/jsonline` in VictoriaLogs `v1.56.0`, the limit includes the final newline. Thus, the encoded JSON can use at most 1,048,575 bytes.
+
+Measure the full JSON line after Vector adds fields and `log.record.original`. Measure it before gzip compression. Do not truncate `message` or remove original fields to fit the limit.
+
+Vector `0.64.0` has a 32 KiB limit for each physical CRI line, before it joins partial lines. The pod configuration has no separate size limit for the joined record. The `_partial` field can be true even for a complete record. An oversized physical CRI line can be lost before it reaches VictoriaLogs.
+
+VictoriaLogs has a separate 2 MiB limit on the estimated size of a stored row. A rejection at that limit can log a warning without an increase in either loss counter. Do not raise the input limit toward the storage limit. Larger input lines also use more memory when the server processes multiple requests at the same time.
+
+### Check for loss and confirm recovery
+
+1. Run this query in Grafana Explore with the `prometheus` data source. `LogRowsTooLarge` fires when the result is positive. `vl_rows_dropped_total` does not count these skips. An HTTP 200 response does not prove that the server stored the line.
+
+   ```promql
+   sum(increase(vl_too_long_lines_skipped_total[15m])) > 0
+   ```
+
+2. Set the time range to the alert interval in the `victoria-logs` data source. Run this query to count warnings without display of record content.
+
+   ```logsql
+   kubernetes.container_name:vlsingle "maxLineSizeBytes" | stats by (_time:15m) count() warnings
+   ```
+
+3. Check for `--insert.maxLineSizeBytes=1048576` in the `vlsingle` container arguments. Identify the input route and, if possible, the source from the warnings. Do not share warning excerpts that contain log payloads.
+4. Check the VictoriaLogs metrics target and the pod-logs DaemonSet before you treat an empty alert result as recovery. Confirm that there are no new skips or matching warnings. The alert clears when the last increase leaves the 15-minute window. Verify that new rows from the affected source reach storage. Check a representative large row if one is available.
+5. The alert can clear without recovery of the lost rows. Check whether the original records are still available at the source. If a replay is necessary, preserve the original timestamps and check the retention cutoff. Avoid a replay of records that VictoriaLogs already stored.
+
 ## How the cutoff works
 
 This section is verified against the source of VictoriaLogs `v1.56.0`, the version that runs in the `vlsingle` container. The file is `lib/logstorage/storage.go`, function `MustAddRows`. Flag `-maxBackfillAge` is not set, so it has its default value `0`, and `MustOpenStorage` then sets it to the retention.
