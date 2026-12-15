@@ -1,6 +1,19 @@
 # VictoriaLogs
 
-VictoriaLogs keeps log rows for 14 days (`server.retentionPeriod` in `app/helmrelease.yaml`). It rejects each row with an event time (`_time`) older than the cutoff. The cutoff is the current time minus 14 days, rounded down to 00:00 UTC. The counter `vl_rows_dropped_total{reason="too_small_timestamp"}` counts these rows. The alert `LogRowsTooOld` (`kube-prometheus-stack/app/prometheusrules/logs.yaml`) fires when the counter increases.
+VictoriaLogs keeps log rows for 14 days (`server.retentionPeriod` in `app/helmrelease.yaml`). It rejects a row when its event time (`_time`) is too old. The counter `vl_rows_dropped_total{reason="too_small_timestamp"}` counts these rows. The alert `LogRowsTooOld` (`kube-prometheus-stack/app/prometheusrules/logs.yaml`) fires when the counter increases.
+
+## How the cutoff works
+
+This section is verified against the source of VictoriaLogs `v1.56.0`, the version that runs in the `vlsingle` container. The file is `lib/logstorage/storage.go`, function `MustAddRows`. Flag `-maxBackfillAge` is not set, so it has its default value `0`, and `MustOpenStorage` then sets it to the retention.
+
+| Check | Rule (UTC) | Warning text |
+| --- | --- | --- |
+| Retention day | `ts / 1 day < (now - retention) / 1 day`, with whole-day integer division on the Unix time. A row is rejected when its UTC day is before the UTC day of `now - 14d`. | `... must be bigger than <00:00 UTC of that day> according to the configured -retentionPeriod=14d` |
+| Backfill age | `ts < now - maxBackfillAge`. With the default, this is `ts < now - 14d`. | `... according to the configured -maxBackfillAge=...` |
+
+Both checks increase the same counter. The two checks together give a cutoff of exactly `now - 14d`, a rolling time. The first check shows in the warning as a date at 00:00 UTC, for example `2026-12-01T00:00:00Z` on 15 December. The date in the warning is the first accepted day, not the exact cutoff. A row from earlier on that day (before `now - 14d`) is rejected by the second check.
+
+A fast path skips both checks when all rows of a batch fall in the UTC day of the hot partition (`canAddAllRows`). A batch with an old row does not qualify for it when the hot partition is a recent day. The code then checks each row.
 
 Rule: do not filter source data and do not change the retention to hide these rows (see `kubernetes/components/log-schema/README.md`).
 
