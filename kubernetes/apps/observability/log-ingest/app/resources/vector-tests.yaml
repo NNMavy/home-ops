@@ -716,3 +716,197 @@ tests:
               assert!(!exists(.action))
               assert!(!exists(."source.address"))
               assert!(!exists(."starforge.firewall.rule"))
+
+  # UniFi Flex Mini switch lines with no time (#1389). The MAC address in the
+  # samples is a placeholder.
+  - name: switch line with no time from officesw01
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.202
+          message: '<14>officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: Setup jumbo frame ... done'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<14>officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: Setup jumbo frame ... done")
+              assert_eq!(."log.record.original", "<14>officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: Setup jumbo frame ... done")
+              assert_eq!(."host.name", "officesw01")
+              assert_eq!(.peer_ip, "172.16.1.202")
+              assert_eq!(.syslog_hostname, "officesw01")
+              assert_eq!(."starforge.source", "syslog")
+              assert_eq!(."service.name", "ND")
+              assert_eq!(.syslog_priority, 14)
+              assert_eq!(.syslog_facility, "user")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."starforge.device.mac", "0123456789ab")
+              assert_eq!(."starforge.device.model", "USW_FLEX_MINI")
+              assert_eq!(."starforge.device.firmware", "2.1.6.762")
+              assert_eq!(.syslog_msg, "Setup jumbo frame ... done")
+              assert_eq!(."starforge.time_source", "receipt")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(.parse_error))
+
+  - name: switch error line maps priority 11 to err
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.202
+          message: '<11>officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: MCA-ER: reporter_fail:1262 failed reason(4): Timeout (http://172.16.1.254:8080/inform)'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<11>officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: MCA-ER: reporter_fail:1262 failed reason(4): Timeout (http://172.16.1.254:8080/inform)")
+              assert_eq!(."service.name", "MCA-ER")
+              assert_eq!(.severity_text, "err")
+              assert_eq!(.severity_number, 17)
+
+  - name: switch line from ntpsw01 keeps the line feed in the message
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.11
+          # The block scalar keeps one line feed at the end of the line.
+          message: |
+            <14>ntpsw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: FLS_DEV: Erase flash 0 oft 516096 sz 4096
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<14>ntpsw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: FLS_DEV: Erase flash 0 oft 516096 sz 4096\n")
+              assert_eq!(."log.record.original", "<14>ntpsw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: FLS_DEV: Erase flash 0 oft 516096 sz 4096\n")
+              assert_eq!(."host.name", "ntpsw01")
+              assert_eq!(.peer_ip, "172.16.1.11")
+              assert_eq!(."service.name", "FLS_DEV")
+              assert_eq!(.syslog_msg, "Erase flash 0 oft 516096 sz 4096")
+
+  - name: switch line from mediasw01
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.16
+          message: '<14>mediasw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: INF: state: UNKNOWN -> MANAGED'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "mediasw01")
+              assert_eq!(.peer_ip, "172.16.1.16")
+              assert_eq!(."service.name", "INF")
+              assert_eq!(.syslog_msg, "state: UNKNOWN -> MANAGED")
+
+  - name: switch format from an unknown sender keeps the sender ip as host
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.77
+          message: '<14>officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: x'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "172.16.1.77")
+              assert_eq!(.syslog_hostname, "officesw01")
+              assert_eq!(."service.name", "ND")
+
+  - name: known switch that sends a different name keeps the name of the sender ip
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.11
+          message: '<14>unifi 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: x'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "ntpsw01")
+              assert_eq!(.syslog_hostname, "unifi")
+              assert_eq!(."starforge.source", "syslog")
+
+  - name: priority with no device header gives the severity only
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<11>just some text'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<11>just some text")
+              assert_eq!(."log.record.original", "<11>just some text")
+              assert_eq!(."host.name", "holocron")
+              assert_eq!(.severity_text, "err")
+              assert_eq!(."service.name", "unknown")
+              assert!(!exists(.syslog_hostname))
+              assert!(!exists(."starforge.device.mac"))
+
+  - name: priority that is not valid gives no severity
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.202
+          message: '<999>officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: x'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<999>officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: x")
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.syslog_priority))
+              assert_eq!(."service.name", "ND")
+
+  - name: device header in the text of a line is not parsed
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<14>hello officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: x'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<14>hello officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: x")
+              assert!(!exists(."starforge.device.mac"))
+              assert_eq!(."service.name", "unknown")
+              assert_eq!(.severity_text, "info")
+
+  - name: standard syslog line gets the time source and no device fields
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<34>Oct 11 22:14:15 mymachine su: failed'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<34>Oct 11 22:14:15 mymachine su: failed")
+              assert_eq!(."log.record.original", "<34>Oct 11 22:14:15 mymachine su: failed")
+              assert_eq!(."starforge.time_source", "receipt")
+              assert!(!exists(.syslog_priority))
+              assert!(!exists(."starforge.device.mac"))
+              assert_eq!(."service.name", "su")

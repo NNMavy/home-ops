@@ -39,6 +39,7 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 | `message` | Log text. It is the `_msg` field. It can be absent (for example an envoy row). | source |
 | `timestamp` | Event time. It is the `_time` field. | source or caller |
 | `starforge.receipt_time` | Time when Vector received the entry. | shared VRL (`now()`), unless the caller set it |
+| `starforge.time_source` | Origin of the row time. `receipt`: the row time is the time when Vector received the entry. Syslog rows only. | caller (`log-ingest`) |
 | `severity_text` | First present value of `level`, `severity`, `PRIORITY`, `lvl`, `log.level`, as received. | shared VRL |
 | `severity_number` | OTel number 1-24. `0` if the value is not recognized or absent. | shared VRL |
 | `starforge.parse_status` | `ok`, `unsupported` or `malformed`. No row is dropped. | shared VRL; a format parser can overwrite it |
@@ -252,6 +253,35 @@ absent gives no field.
 The severity of a firewall row is the syslog priority. The gateway sends
 `notice` for an allowed and for a blocked packet. Use `action` for the
 decision.
+
+## UniFi switch line with no time (#1389)
+
+The UniFi Flex Mini switches send syslog lines with no time:
+`<pri>name mac,MODEL-version: TAG: text`. `parse_syslog` rejects such a line.
+`log-ingest` then reads two parts, each separately. Each part adds fields
+only. `message` and `log.record.original` stay the full line.
+
+| Part of the line | Field |
+|---|---|
+| `<pri>` (0-191) | `syslog_priority` (integer), `level` (the severity name) and `syslog_facility` |
+| `name` | `syslog_hostname` |
+| `mac` | `starforge.device.mac` |
+| `MODEL` | `starforge.device.model` |
+| `version` | `starforge.device.firmware` |
+| `TAG` | `service.name` |
+| `text` | `syslog_msg` |
+
+The priority is read from each line that `parse_syslog` rejects, also when
+the line has no device header. A priority above 191 gives no field. The
+device header counts only at the start of the line.
+
+The name in the line is not proof of the device identity. `host.name` comes
+from the sender IP: the `ips` map in `log-ingest` gives the name of a known
+switch. A sender that is not in the map keeps its IP as `host.name`. Add a
+new switch to the map.
+
+No syslog path sets the event time. The row time of each syslog row is the
+receipt time, and `starforge.time_source` is `receipt`.
 
 ## AdGuard Home query log
 
