@@ -357,3 +357,102 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.counter.value, 1.0)
+
+  - name: sshd non-auth line is shipped by journal_all
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: syslog
+          _SYSTEMD_UNIT: ssh.service
+          SYSLOG_IDENTIFIER: sshd
+          PRIORITY: '6'
+          message: 'Server listening on 0.0.0.0 port 22.'
+    outputs:
+      - extract_from: journal_all
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.entry, "other")
+              assert_eq!(.source, "journald")
+              assert_eq!(.host, "hyperdrive")
+              assert_eq!(.service, "ssh.service")
+              assert_eq!(.level, "info")
+              assert_eq!(._SYSTEMD_UNIT, "ssh.service")
+              assert_eq!(._TRANSPORT, "syslog")
+              assert_eq!(.SYSLOG_IDENTIFIER, "sshd")
+              assert_eq!(.PRIORITY, "6")
+              assert_eq!(.message, "Server listening on 0.0.0.0 port 22.")
+    no_outputs_from: [geo, inbound_metric]
+
+  - name: kernel non-UFW line is shipped by journal_all
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          PRIORITY: '3'
+          message: 'Out of memory: Killed process 1234 (foo)'
+    outputs:
+      - extract_from: journal_all
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.entry, "other")
+              assert_eq!(.service, "kernel")
+              assert_eq!(.level, "err")
+    no_outputs_from: [geo]
+
+  - name: systemd unit message with PRIORITY=3 gets level err
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          _SYSTEMD_UNIT: crowdsec.service
+          SYSLOG_IDENTIFIER: crowdsec
+          _PID: '812'
+          PRIORITY: '3'
+          message: 'unable to reach the API'
+    outputs:
+      - extract_from: journal_all
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "err")
+              assert_eq!(.service, "crowdsec.service")
+              assert_eq!(._PID, "812")
+              assert!(!exists(.metadata))
+
+  - name: docker container line is named after its tag, not docker.service
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          _SYSTEMD_UNIT: docker.service
+          SYSLOG_IDENTIFIER: caddy-l4
+          PRIORITY: '6'
+          message: '{"level":"info","logger":"tls.obtain","msg":"certificate obtained"}'
+    outputs:
+      - extract_from: journal_all
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.service, "caddy-l4")
+
+  - name: traffic entry does not reach journal_all
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: syslog
+          SYSLOG_IDENTIFIER: sshd
+          message: 'Accepted publickey for root from 8.8.8.8 port 5000 ssh2'
+    outputs:
+      - extract_from: geo
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.entry, "ssh")
+    no_outputs_from: [journal_all]

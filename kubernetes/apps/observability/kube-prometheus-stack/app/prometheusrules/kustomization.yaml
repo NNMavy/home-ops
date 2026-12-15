@@ -5,5 +5,6 @@ kind: Kustomization
 resources:
   - ./chrony.yaml
   - ./hyperdrive.yaml
+  - ./logs.yaml
   - ./oomkilled.yaml
   - ./zfs.yaml

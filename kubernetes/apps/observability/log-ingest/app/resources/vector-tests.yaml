@@ -1,0 +1,271 @@
+---
+# Offline unit tests for vector.yaml. Not mounted in the pod. Run from this
+# directory with a Vector binary of the same version as the image:
+#   vector validate --no-environment vector.yaml
+#   vector test vector.yaml vector-tests.yaml
+# The sources use the bytes codec: the raw line is in `message` and the sender
+# IP is in `peer_ip`.
+tests:
+  - name: talos service log
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.12
+          message: '{"msg":"[talos] apply config request: immediate true, on reboot false","talos-level":"info","talos-service":"machined","talos-time":"2021-11-10T10:48:49.294858021Z"}'
+    outputs:
+      - extract_from: talos
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.host, "k8s-1")
+              assert_eq!(.source, "talos")
+              assert_eq!(.service, "machined")
+              assert_eq!(.level, "info")
+              assert_eq!(.message, "[talos] apply config request: immediate true, on reboot false")
+              assert_eq!(.msg, "[talos] apply config request: immediate true, on reboot false")
+              assert_eq!(."talos-service", "machined")
+              assert_eq!(."talos-level", "info")
+              assert_eq!(."talos-time", "2021-11-10T10:48:49.294858021Z")
+              assert_eq!(format_timestamp!(.timestamp, "%Y-%m-%dT%H:%M:%S"), "2021-11-10T10:48:49")
+              assert!(!exists(.parse_error))
+
+  # Kernel record format from the Talos v1.14 logging docs (KmsgLogConfig):
+  # clock, facility, msg, priority, seq, talos-level, talos-time.
+  - name: talos kernel log
+    inputs:
+      - insert_at: talos_kernel
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.13
+          message: '{"clock":6252819,"facility":"user","msg":"[talos] task startAllServices (1/1): waiting for 6 services","priority":"warning","seq":711,"talos-level":"warn","talos-time":"2021-11-26T16:53:21.3258698Z"}'
+    outputs:
+      - extract_from: talos_kernel
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.host, "k8s-2")
+              assert_eq!(.source, "talos-kernel")
+              assert_eq!(.service, "kernel")
+              assert_eq!(.level, "warn")
+              assert_eq!(.message, "[talos] task startAllServices (1/1): waiting for 6 services")
+              assert_eq!(.msg, "[talos] task startAllServices (1/1): waiting for 6 services")
+              assert_eq!(.seq, 711)
+
+  - name: talos from unknown ip keeps the ip and a bad time keeps the receive time
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 10.9.9.9
+          message: '{"msg":"hello","talos-level":"info","talos-service":"apid","talos-time":"not a time"}'
+    outputs:
+      - extract_from: talos
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.host, "10.9.9.9")
+              assert!(exists(.timestamp))
+
+  - name: line that is not json still reaches the sink
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.11
+          message: not json at all
+    outputs:
+      - extract_from: talos
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.host, "k8s-0")
+              assert_eq!(.source, "talos")
+              assert_eq!(.message, "not json at all")
+              assert_eq!(.service, "unknown")
+              assert_eq!(.level, "info")
+              assert!(exists(.parse_error))
+
+  # RFC 5424 example from RFC 5424 section 6.5.
+  - name: syslog rfc5424 line
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.13
+          message: '<165>1 2003-10-11T22:14:15.003Z mymachine.example.com evntslog - ID47 [exampleSDID@32473 iut="3"] An application event'
+    outputs:
+      - extract_from: syslog
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<165>1 2003-10-11T22:14:15.003Z mymachine.example.com evntslog - ID47 [exampleSDID@32473 iut=\"3\"] An application event")
+              assert_eq!(.host, "mymachine")
+              assert_eq!(.syslog_hostname, "mymachine.example.com")
+              assert_eq!(.source, "syslog")
+              assert_eq!(.service, "evntslog")
+              assert_eq!(.level, "notice")
+              assert_eq!(.syslog_facility, "local4")
+              assert_eq!(.syslog_msg, "An application event")
+
+  # RFC 3164 example from RFC 3164 section 5.4.
+  - name: syslog rfc3164 line
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<34>Oct 11 22:14:15 mymachine su: ''su root'' failed for lonvick on /dev/pts/8'
+    outputs:
+      - extract_from: syslog
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<34>Oct 11 22:14:15 mymachine su: 'su root' failed for lonvick on /dev/pts/8")
+              assert_eq!(.host, "mymachine")
+              assert_eq!(.source, "syslog")
+              assert_eq!(.service, "su")
+              assert_eq!(.level, "crit")
+              assert_eq!(.syslog_facility, "auth")
+
+  # CEF layout from the Ubiquiti SIEM integration docs:
+  # https://help.ui.com/hc/en-us/articles/33349041044119-UniFi-System-Logs-SIEM-Integration
+  # (header CEF:0|Ubiquiti|UniFi Network|<version>|<event id>|<name>|<severity>|key=value ...).
+  - name: unifi cef line
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.254
+          message: '<14>Dec 15 10:00:00 UDMPro CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|1|UNIFIcategory=System UNIFIsubCategory=Admin UNIFIhost=UDMPro src=172.16.1.20 msg=Admin accessed UniFi Network'
+    outputs:
+      - extract_from: syslog
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<14>Dec 15 10:00:00 UDMPro CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|1|UNIFIcategory=System UNIFIsubCategory=Admin UNIFIhost=UDMPro src=172.16.1.20 msg=Admin accessed UniFi Network")
+              assert_eq!(.source, "unifi-cef")
+              assert_eq!(.host, "unifi")
+              assert_eq!(.service, "UniFi Network")
+              assert_eq!(.cef_vendor, "Ubiquiti")
+              assert_eq!(.cef_product, "UniFi Network")
+              assert_eq!(.cef_device_version, "9.0.114")
+              assert_eq!(.cef_signature, "544")
+              assert_eq!(.cef_name, "Admin Accessed UniFi Network")
+              assert_eq!(.cef_severity, "1")
+              assert_eq!(.cef_ext_src, "172.16.1.20")
+              assert_eq!(.cef_ext_msg, "Admin accessed UniFi Network")
+              assert_eq!(.cef_ext_UNIFIcategory, "System")
+
+  # The sender IP decides, not the payload: the same CEF line from a sender
+  # that is not in `unifi_senders` stays a plain syslog row.
+  - name: cef line from a sender that is not unifi stays syslog
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.99
+          message: '<14>Dec 15 10:00:00 UDMPro CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|1|UNIFIcategory=System UNIFIsubCategory=Admin UNIFIhost=UDMPro src=172.16.1.20 msg=Admin accessed UniFi Network'
+    outputs:
+      - extract_from: syslog
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<14>Dec 15 10:00:00 UDMPro CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|1|UNIFIcategory=System UNIFIsubCategory=Admin UNIFIhost=UDMPro src=172.16.1.20 msg=Admin accessed UniFi Network")
+              assert_eq!(.source, "syslog")
+              assert_eq!(.host, "UDMPro")
+              assert!(!exists(.cef_vendor))
+              assert!(!exists(.cef_name))
+              assert!(!exists(.cef_ext_src))
+
+  - name: cef line with no syslog header from a sender that is not unifi keeps the sender ip
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.99
+          message: 'CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|1|src=172.16.1.20'
+    outputs:
+      - extract_from: syslog
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.source, "syslog")
+              assert!(.host != "unifi")
+              assert!(!exists(.cef_vendor))
+
+  - name: line from the unifi sender that is not cef is unifi with no cef fields
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.254
+          message: 'just some text'
+    outputs:
+      - extract_from: syslog
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "just some text")
+              assert_eq!(.source, "unifi-cef")
+              assert_eq!(.host, "unifi")
+              assert_eq!(.service, "unknown")
+              assert!(!exists(.cef_vendor))
+
+  - name: line that is not syslog still reaches the sink
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: 'just some text'
+    outputs:
+      - extract_from: syslog
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "just some text")
+              assert_eq!(.host, "holocron")
+              assert_eq!(.source, "syslog")
+              assert_eq!(.service, "unknown")
+              assert!(!exists(.syslog_hostname))
+
+  # An agent event keeps all its fields.
+  - name: agent event passes with all its fields
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: Accepted publickey for root
+          SYSLOG_IDENTIFIER: sshd
+          _PID: '812'
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.host, "leia")
+              assert_eq!(.source, "journald")
+              assert_eq!(.service, "ssh.service")
+              assert_eq!(.message, "Accepted publickey for root")
+              assert_eq!(.SYSLOG_IDENTIFIER, "sshd")
+              assert_eq!(._PID, "812")
+
+  - name: agent event without labels gets unknown
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          message: hello
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.host, "unknown")
+              assert_eq!(.source, "unknown")
+              assert_eq!(.service, "unknown")
+              assert_eq!(.message, "hello")

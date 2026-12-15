@@ -1,0 +1,129 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: logs-rules
+  labels:
+    prometheus: k8s
+    role: alert-rules
+spec:
+  groups:
+    - name: logs.rules
+      rules:
+        - alert: LogIngestDown
+          annotations:
+            summary: The log-ingest receiver is not being scraped
+            description: >-
+              No log-ingest metrics target is up. Hosts can send logs to nobody, and the
+              LogSourceSilent alerts are muted. Check the log-ingest pod in `observability`, then
+              the Service 172.16.50.104 and the Cilium policy.
+          expr: |
+            (sum(up{job="log-ingest-metrics"}) or vector(0)) == 0
+          for: 10m
+          labels:
+            severity: warning
+        - alert: LogSourceSilent
+          annotations:
+            summary: Host k8s-0 sent no logs for 30 minutes
+            description: >-
+              Transport: Talos service and kernel logs over TCP 6050 and 6051. First check: run
+              `talosctl -n 172.16.50.11 logs machined` and check that the node still has
+              `machine.logging` set. Then check the log-ingest pod and the Service 172.16.50.104.
+          expr: |
+            (sum(increase(log_ingest_events_total{host="k8s-0"}[30m])) == 0 or absent(log_ingest_events_total{host="k8s-0"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+          for: 30m
+          labels:
+            host: k8s-0
+            severity: warning
+        - alert: LogSourceSilent
+          annotations:
+            summary: Host k8s-1 sent no logs for 30 minutes
+            description: >-
+              Transport: Talos service and kernel logs over TCP 6050 and 6051. First check: run
+              `talosctl -n 172.16.50.12 logs machined` and check that the node still has
+              `machine.logging` set. Then check the log-ingest pod and the Service 172.16.50.104.
+          expr: |
+            (sum(increase(log_ingest_events_total{host="k8s-1"}[30m])) == 0 or absent(log_ingest_events_total{host="k8s-1"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+          for: 30m
+          labels:
+            host: k8s-1
+            severity: warning
+        - alert: LogSourceSilent
+          annotations:
+            summary: Host k8s-2 sent no logs for 30 minutes
+            description: >-
+              Transport: Talos service and kernel logs over TCP 6050 and 6051. First check: run
+              `talosctl -n 172.16.50.13 logs machined` and check that the node still has
+              `machine.logging` set. Then check the log-ingest pod and the Service 172.16.50.104.
+          expr: |
+            (sum(increase(log_ingest_events_total{host="k8s-2"}[30m])) == 0 or absent(log_ingest_events_total{host="k8s-2"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+          for: 30m
+          labels:
+            host: k8s-2
+            severity: warning
+        - alert: LogSourceSilent
+          annotations:
+            summary: Host unifi sent no logs for 30 minutes
+            description: >-
+              Transport: UniFi CEF syslog from the gateway 172.16.1.254 over UDP 514. First
+              check: in UniFi, check that the activity log export still points at
+              172.16.50.104:514. Then check that the gateway can reach the Service.
+          expr: |
+            (sum(increase(log_ingest_events_total{host="unifi"}[30m])) == 0 or absent(log_ingest_events_total{host="unifi"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+          for: 30m
+          labels:
+            host: unifi
+            severity: warning
+        - alert: LogSourceSilent
+          annotations:
+            summary: Host leia sent no logs for 30 minutes
+            description: >-
+              Transport: the Vector agent on leia (172.16.20.13) over TCP 6000, and the Docker
+              syslog driver. First check: on leia, run `docker ps` and `docker logs` for the
+              Vector agent. Look for connection errors to 172.16.50.104:6000.
+          expr: |
+            (sum(increase(log_ingest_events_total{host="leia"}[30m])) == 0 or absent(log_ingest_events_total{host="leia"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+          for: 30m
+          labels:
+            host: leia
+            severity: warning
+        - alert: LogSourceSilent
+          annotations:
+            summary: Host deflector sent no logs for 30 minutes
+            description: >-
+              Transport: the Vector agent on deflector (172.16.20.9) over TCP 6000, and the
+              Docker syslog driver. First check: on deflector, run `docker ps` and `docker logs`
+              for the Vector agent. Look for connection errors to 172.16.50.104:6000.
+          expr: |
+            (sum(increase(log_ingest_events_total{host="deflector"}[30m])) == 0 or absent(log_ingest_events_total{host="deflector"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+          for: 30m
+          labels:
+            host: deflector
+            severity: warning
+        - alert: LogSourceSilent
+          annotations:
+            summary: Host holocron sent no logs for 30 minutes
+            description: >-
+              Transport: the Docker syslog driver on holocron (172.16.20.2) over UDP 514. First
+              check: on holocron, run `docker ps` and check that the containers still use the
+              syslog log driver. Check that UDP 514 to 172.16.50.104 is open.
+          expr: |
+            (sum(increase(log_ingest_events_total{host="holocron"}[30m])) == 0 or absent(log_ingest_events_total{host="holocron"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+          for: 30m
+          labels:
+            host: holocron
+            severity: warning
+        - alert: LogSourceSilent
+          annotations:
+            summary: Host hyperdrive sent no logs for 30 minutes
+            description: >-
+              Transport: the hyperdrive-journal Vector job reads the journal of hyperdrive and
+              sends it to VictoriaLogs. It does not use log-ingest. First check: the
+              `hyperdrive-journal` pod logs in `observability`, then the journal source.
+          expr: |
+            (sum(increase(vector_component_received_events_total{job="hyperdrive-journal",component_id="journal"}[30m])) == 0 or absent(vector_component_received_events_total{job="hyperdrive-journal",component_id="journal"})) and on() (sum(up{job="hyperdrive-journal"}) > 0)
+          for: 30m
+          labels:
+            host: hyperdrive
+            severity: warning

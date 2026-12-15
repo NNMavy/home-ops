@@ -45,10 +45,9 @@ services:
           memory: 512M
           cpus: "1.0"
     logging:
-      driver: json-file
+      driver: journald
       options:
-        max-size: "10m"
-        max-file: "3"
+        tag: crowdsec
 
 volumes:
   crowdsec-db:

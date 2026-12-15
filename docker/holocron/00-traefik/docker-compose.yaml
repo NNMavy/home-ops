@@ -51,6 +51,13 @@ services:
       traefik.http.routers.truenas-s3.priority: '1000'
       traefik.http.routers.truenas-s3.rule: Host(`s3.codewalker.dev`)
       traefik.http.routers.truenas-s3.service: truenas-s3@file
+    logging:
+      driver: syslog
+      options:
+        mode: non-blocking
+        syslog-address: 'udp://172.16.50.104:514'
+        syslog-format: rfc5424
+        tag: '{{.Name}}'
     networks:
       - apps
     ports:

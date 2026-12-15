@@ -18,6 +18,7 @@ resources:
   - ./kromgo/ks.yaml
   - ./kube-state-metrics/ks.yaml
   - ./kube-prometheus-stack/ks.yaml
+  - ./log-ingest/ks.yaml
   - ./node-exporter/ks.yaml
   - ./ntfy/ks.yaml
   - ./prometheus-adapter/ks.yaml

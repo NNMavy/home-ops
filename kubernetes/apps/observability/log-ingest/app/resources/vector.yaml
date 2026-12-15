@@ -1,0 +1,253 @@
+---
+# Receiver for logs that LAN systems push to VictoriaLogs with the right
+# fields. This file has the Talos listeners:
+#   - 6050/TCP Talos service logs (json_lines)
+#   - 6051/TCP Talos kernel logs (json_lines)
+#   - 5514/TCP and 5514/UDP syslog (Service port 514), also UniFi CEF
+#   - 6000/TCP Vector agents on the Docker hosts (journald and docker logs)
+# Every row leaves with `host`, `source` and `service`. The transforms only
+# add fields. Nothing is dropped, changed or removed. The sender IP (Service
+# externalTrafficPolicy: Local) maps the known hosts to short names.
+#
+# The sockets use the `bytes` codec and the remap parses the JSON. The `json`
+# codec drops a line that is not valid JSON. With `bytes`, such a line still
+# reaches VictoriaLogs (as `message`, with `parse_error` set).
+data_dir: /var/lib/vector
+
+sources:
+  vector_metrics:
+    type: internal_metrics
+  talos_in:
+    type: socket
+    mode: tcp
+    address: 0.0.0.0:6050
+    decoding:
+      codec: bytes
+    framing:
+      method: newline_delimited
+      newline_delimited:
+        max_length: 16777216
+    host_key: peer_ip
+  talos_kernel_in:
+    type: socket
+    mode: tcp
+    address: 0.0.0.0:6051
+    decoding:
+      codec: bytes
+    framing:
+      method: newline_delimited
+      newline_delimited:
+        max_length: 16777216
+    host_key: peer_ip
+  # Syslog uses the `socket` source, not the `syslog` source: the `syslog`
+  # source replaces the line with parsed fields. Here `message` stays the
+  # full original line and the `syslog` transform only adds fields.
+  syslog_tcp_in:
+    type: socket
+    mode: tcp
+    address: 0.0.0.0:5514
+    decoding:
+      codec: bytes
+    framing:
+      method: newline_delimited
+      newline_delimited:
+        max_length: 16777216
+    host_key: peer_ip
+  syslog_udp_in:
+    type: socket
+    mode: udp
+    address: 0.0.0.0:5514
+    max_length: 65535
+    decoding:
+      codec: bytes
+    host_key: peer_ip
+  # Vector agents (leia, deflector, ...). They send `host`, `source` and
+  # `service` already.
+  agents_in:
+    type: vector
+    address: 0.0.0.0:6000
+
+transforms:
+  # Talos service log: {msg, talos-level, talos-service, talos-time, ...}.
+  talos:
+    type: remap
+    inputs: [talos_in]
+    source: |
+      raw = string(.message) ?? ""
+      parsed, perr = parse_json(raw)
+      if perr == null && is_object(parsed) {
+        . = merge(., object!(parsed))
+      } else {
+        .parse_error = "line is not a JSON object"
+      }
+      hosts = {
+        "172.16.50.11": "k8s-0",
+        "172.16.50.12": "k8s-1",
+        "172.16.50.13": "k8s-2",
+      }
+      ip = string(.peer_ip) ?? ""
+      .host = get(hosts, [ip]) ?? null
+      if .host == null {
+        .host = if ip == "" { "unknown" } else { ip }
+      }
+      .source = "talos"
+      .service = if exists(."talos-service") { to_string(."talos-service") ?? "unknown" } else { "unknown" }
+      .level = if exists(."talos-level") { to_string(."talos-level") ?? "info" } else { "info" }
+      .message = if exists(.msg) { to_string(.msg) ?? raw } else { raw }
+      ts, err = parse_timestamp(."talos-time", "%+")
+      if err == null {
+        .timestamp = ts
+      }
+
+  # Talos kernel log (KmsgLogConfig): {clock, facility, msg, priority, seq,
+  # talos-level, talos-time}, with no talos-service.
+  talos_kernel:
+    type: remap
+    inputs: [talos_kernel_in]
+    source: |
+      raw = string(.message) ?? ""
+      parsed, perr = parse_json(raw)
+      if perr == null && is_object(parsed) {
+        . = merge(., object!(parsed))
+      } else {
+        .parse_error = "line is not a JSON object"
+      }
+      hosts = {
+        "172.16.50.11": "k8s-0",
+        "172.16.50.12": "k8s-1",
+        "172.16.50.13": "k8s-2",
+      }
+      ip = string(.peer_ip) ?? ""
+      .host = get(hosts, [ip]) ?? null
+      if .host == null {
+        .host = if ip == "" { "unknown" } else { ip }
+      }
+      .source = "talos-kernel"
+      .service = "kernel"
+      .level = if exists(."talos-level") { to_string(."talos-level") ?? "info" } else { "info" }
+      .message = if exists(.msg) { to_string(.msg) ?? raw } else { raw }
+      ts, err = parse_timestamp(."talos-time", "%+")
+      if err == null {
+        .timestamp = ts
+      }
+
+  # Syslog (RFC 5424 and RFC 3164) and UniFi CEF. `message` stays the full
+  # original line. The remap adds fields only. A line that does not parse
+  # keeps `host` (from the sender IP), `source` and `service: unknown`.
+  syslog:
+    type: remap
+    inputs: [syslog_tcp_in, syslog_udp_in]
+    source: |
+      raw = string(.message) ?? ""
+      ip = string(.peer_ip) ?? ""
+      .source = "syslog"
+
+      host = null
+      parsed, err = parse_syslog(raw)
+      if err == null {
+        sh = string(parsed.hostname) ?? ""
+        if sh != "" {
+          # Keep an IP address whole. Cut a DNS name to the first label.
+          host = if match(sh, r'^\d+\.\d+\.\d+\.\d+$') { sh } else { split(sh, ".", limit: 2)[0] }
+          .syslog_hostname = sh
+        }
+        if parsed.appname != null { .service = to_string(parsed.appname) }
+        if parsed.severity != null { .level = to_string(parsed.severity) }
+        if parsed.facility != null { .syslog_facility = to_string(parsed.facility) }
+        if parsed.procid != null { .syslog_procid = to_string(parsed.procid) }
+        if parsed.message != null { .syslog_msg = to_string(parsed.message) }
+      }
+
+      if host == null {
+        ips = {
+          "172.16.20.2": "holocron",
+          "172.16.1.254": "unifi",
+        }
+        host = get(ips, [ip]) ?? null
+        if host == null {
+          host = if ip == "" { "unknown" } else { ip }
+        }
+      }
+      .host = host
+
+      # UniFi CEF: classify by the sender IP only. The payload does not decide:
+      # a CEF header from any other sender stays a plain syslog row, keeps its
+      # own host and is not parsed as CEF. Add a trusted CEF sender here.
+      unifi_senders = ["172.16.1.254"]
+      if includes(unifi_senders, ip) {
+        .source = "unifi-cef"
+        .host = "unifi"
+        cef_at = int(find(raw, "CEF:")) ?? -1
+        if cef_at >= 0 {
+          cef, cerr = parse_cef(slice!(raw, cef_at))
+          if cerr == null {
+            .cef_vendor = cef.deviceVendor
+            .cef_product = cef.deviceProduct
+            .cef_device_version = cef.deviceVersion
+            .cef_signature = cef.deviceEventClassId
+            .cef_name = cef.name
+            .cef_severity = cef.severity
+            .service = to_string(cef.deviceProduct)
+            hdr = ["cefVersion", "deviceVendor", "deviceProduct", "deviceVersion", "deviceEventClassId", "name", "severity"]
+            for_each(cef) -> |k, v| {
+              if !includes(hdr, k) {
+                . = set!(., ["cef_ext_" + k], v)
+              }
+            }
+          }
+        }
+      }
+
+      if !exists(.service) || .service == null || .service == "" {
+        .service = "unknown"
+      }
+
+  # Agent events: add `unknown` for a missing label. Nothing else changes.
+  agents:
+    type: remap
+    inputs: [agents_in]
+    source: |
+      if !exists(.host) || .host == null || .host == "" {
+        .host = "unknown"
+      }
+      if !exists(.source) || .source == null || .source == "" {
+        .source = "unknown"
+      }
+      if !exists(.service) || .service == null || .service == "" {
+        .service = "unknown"
+      }
+
+  events_metric:
+    type: log_to_metric
+    inputs: [talos, talos_kernel, syslog, agents]
+    metrics:
+      - type: counter
+        field: message
+        name: log_ingest_events_total
+        tags:
+          host: "{{ host }}"
+          source: "{{ source }}"
+
+sinks:
+  victoria_logs:
+    type: http
+    inputs: [talos, talos_kernel, syslog, agents]
+    uri: http://victoria-logs-server.observability.svc.cluster.local:9428/insert/jsonline?_msg_field=message&_stream_fields=host,source,service&_time_field=timestamp
+    method: post
+    compression: gzip
+    framing:
+      method: newline_delimited
+    encoding:
+      codec: json
+    request:
+      headers:
+        Content-Type: application/stream+json
+    batch:
+      timeout_secs: 5
+  prometheus:
+    type: prometheus_exporter
+    inputs: [events_metric, vector_metrics]
+    address: 0.0.0.0:9598
+    # Keep a silent host visible for one hour. After that its series goes
+    # absent, and the LogSourceSilent alert uses absent() for that case.
+    flush_period_secs: 3600

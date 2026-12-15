@@ -1,0 +1,51 @@
+---
+# Ships the journal and the container logs of deflector to the log-ingest
+# receiver. The remaps only add fields. Nothing is dropped, changed or
+# removed.
+data_dir: /var/lib/vector
+
+sources:
+  journal:
+    type: journald
+    journal_directory: /var/log/journal
+    # The image has systemd 257: `current_boot_only: false` is rejected for
+    # systemd 250-257, so this follows the current boot.
+    current_boot_only: true
+  docker:
+    type: docker_logs
+
+transforms:
+  journal_fields:
+    type: remap
+    inputs: [journal]
+    source: |
+      .host = "deflector"
+      .source = "journald"
+      .service = if exists(._SYSTEMD_UNIT) && ._SYSTEMD_UNIT != null {
+        to_string(._SYSTEMD_UNIT) ?? "unknown"
+      } else if exists(.SYSLOG_IDENTIFIER) && .SYSLOG_IDENTIFIER != null {
+        to_string(.SYSLOG_IDENTIFIER) ?? "unknown"
+      } else {
+        "unknown"
+      }
+  docker_fields:
+    type: remap
+    inputs: [docker]
+    source: |
+      .host = "deflector"
+      .source = "docker"
+      .service = if exists(.container_name) && .container_name != null {
+        to_string(.container_name) ?? "unknown"
+      } else {
+        "unknown"
+      }
+
+sinks:
+  log_ingest:
+    type: vector
+    inputs: [journal_fields, docker_fields]
+    address: 172.16.50.104:6000
+    buffer:
+      type: disk
+      max_size: 1073741824
+      when_full: block

@@ -69,6 +69,10 @@ machine:
     nodeIP:
       validSubnets:
         - 172.16.50.0/24
+  logging:
+    destinations:
+      - endpoint: tcp://172.16.50.104:6050/
+        format: json_lines
   sysctls:
     fs.inotify.max_user_instances: "8192"
     fs.inotify.max_user_watches: "1048576"
@@ -235,6 +239,11 @@ configFiles:
         MONITOR ups@holocron.codewalker.dev 1 monuser secret secondary
         SHUTDOWNCMD "/sbin/poweroff"
     mountPath: /usr/local/etc/nut/upsmon.conf
+---
+apiVersion: v1alpha1
+kind: KmsgLogConfig
+name: remote-log
+url: tcp://172.16.50.104:6051/
 ---
 apiVersion: v1alpha1
 kind: RegistryMirrorConfig

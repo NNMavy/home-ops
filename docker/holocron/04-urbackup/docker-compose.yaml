@@ -18,6 +18,13 @@ services:
       traefik.enable: 'true'
       traefik.http.routers.urbackup.rule: Host(`urbackup.codewalker.dev`)
       traefik.http.services.urbackup.loadbalancer.server.port: '55414'
+    logging:
+      driver: syslog
+      options:
+        mode: non-blocking
+        syslog-address: 'udp://172.16.50.104:514'
+        syslog-format: rfc5424
+        tag: '{{.Name}}'
     networks:
       - apps
     ports:

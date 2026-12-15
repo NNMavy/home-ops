@@ -47,11 +47,13 @@ enrichment_tables:
 
 transforms:
   # journald entry -> common fields. Anything that is not inbound traffic is
-  # aborted (dropped).
+  # aborted; those entries are rerouted untouched to `classify.dropped` and
+  # shipped by `journal_all`, so the whole journal reaches VictoriaLogs.
   classify:
     type: remap
     inputs: [journal]
     drop_on_abort: true
+    reroute_dropped: true
     source: |
       msg = string(.message) ?? ""
       ident = string(.SYSLOG_IDENTIFIER) ?? ""
@@ -128,6 +130,40 @@ transforms:
         }
       } else {
         abort
+      }
+
+  # Every journal entry that is not inbound traffic (including traffic-looking
+  # lines `classify` refuses, such as sshd noise) -> common fields. It feeds
+  # the second sink only: no geo lookup, no hyperdrive_inbound_total. The
+  # original journald fields (_SYSTEMD_UNIT, _PID, ...) are kept.
+  journal_all:
+    type: remap
+    inputs: [classify.dropped]
+    source: |
+      transport = string(._TRANSPORT) ?? ""
+      unit = string(._SYSTEMD_UNIT) ?? ""
+      ident = string(.SYSLOG_IDENTIFIER) ?? ""
+      # Docker's journald driver logs every container under docker.service;
+      # the container's tag is the useful name there.
+      svc = "kernel"
+      if transport == "kernel" {
+        svc = "kernel"
+      } else if (unit == "" || unit == "docker.service") && ident != "" {
+        svc = ident
+      } else if unit != "" {
+        svc = unit
+      }
+      prio = to_int(.PRIORITY) ?? 6
+      levels = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
+      .level = get(levels, [prio]) ?? "info"
+      .host = "hyperdrive"
+      .source = "journald"
+      .entry = "other"
+      .service = svc
+      # reroute_dropped adds the abort reason here; it isn't a journal field.
+      del(.metadata.dropped)
+      if is_object(.metadata) && length(object!(.metadata)) == 0 {
+        del(.metadata)
       }
 
   # One aggregated envoy-external row -> the same fields as `classify`, plus
@@ -213,6 +249,23 @@ sinks:
     type: http
     inputs: [geo]
     uri: http://victoria-logs-server.observability.svc.cluster.local:9428/insert/jsonline?_msg_field=message&_stream_fields=host,entry&_time_field=timestamp
+    method: post
+    compression: gzip
+    framing:
+      method: newline_delimited
+    encoding:
+      codec: json
+    request:
+      headers:
+        Content-Type: application/stream+json
+    batch:
+      timeout_secs: 5
+  # Whole journal minus the traffic rows above. Stream per unit; the traffic
+  # sink's streams ({host,entry}) are untouched.
+  victoria_logs_journal:
+    type: http
+    inputs: [journal_all]
+    uri: http://victoria-logs-server.observability.svc.cluster.local:9428/insert/jsonline?_msg_field=message&_stream_fields=host,source,service&_time_field=timestamp
     method: post
     compression: gzip
     framing:

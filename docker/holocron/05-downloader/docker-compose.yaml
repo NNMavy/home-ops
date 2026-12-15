@@ -1,4 +1,11 @@
 ---
+x-logging: &default-logging
+  driver: syslog
+  options:
+    mode: non-blocking
+    syslog-address: "udp://172.16.50.104:514"
+    syslog-format: rfc5424
+    tag: "{{.Name}}"
 networks:
   apps:
     name: apps
@@ -21,6 +28,7 @@ services:
       timeout: 30s
       retries: 5
       start_period: 500ms
+    logging: *default-logging
     networks:
       - apps
     labels:
@@ -34,6 +42,7 @@ services:
   downloader:
     image: git.codewalker.dev/mavy/docker-downloader:0.2.0
     container_name: downloader
+    logging: *default-logging
     restart: always
     networks:
       - apps

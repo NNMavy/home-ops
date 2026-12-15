@@ -1,0 +1,51 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: log-ingest
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: log-ingest
+  # DNS is allowed cluster-wide (allow-dns-egress). The pod carries the
+  # block-all label, so everything else has to be listed here.
+  egress:
+    # Vector -> VictoriaLogs JSON line insert.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/name: victoria-logs-single
+            app: server
+      toPorts:
+        - ports:
+            - port: "9428"
+              protocol: TCP
+  ingress:
+    # Pushed logs from LAN systems. externalTrafficPolicy: Local keeps the
+    # sender IP, so the CIDR match sees the real source. The pod listens on
+    # 5514 for the Service's port 514 (no NET_BIND_SERVICE needed).
+    - fromCIDRSet:
+        - cidr: 172.16.0.0/12
+      toPorts:
+        - ports:
+            - port: "6050"
+              protocol: TCP
+            - port: "6051"
+              protocol: TCP
+            - port: "5514"
+              protocol: TCP
+            - port: "5514"
+              protocol: UDP
+            - port: "6000"
+              protocol: TCP
+    # Prometheus scrape (ServiceMonitor) of Vector's exporter.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: observability
+            app.kubernetes.io/instance: kube-prometheus-stack
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9598"
+              protocol: TCP

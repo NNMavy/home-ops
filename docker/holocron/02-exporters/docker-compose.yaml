@@ -1,4 +1,11 @@
 ---
+x-logging: &default-logging
+  driver: syslog
+  options:
+    mode: non-blocking
+    syslog-address: 'udp://172.16.50.104:514'
+    syslog-format: rfc5424
+    tag: '{{.Name}}'
 services:
   node-exporter:
     command:
@@ -10,6 +17,7 @@ services:
       - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
     container_name: node-exporter
     image: quay.io/prometheus/node-exporter:v1.13.1
+    logging: *default-logging
     network_mode: host
     ports:
       - 9100:9100
@@ -34,6 +42,7 @@ services:
   nut-exporter:
     container_name: nut-exporter
     image: ghcr.io/druggeri/nut_exporter:3.3.0
+    logging: *default-logging
     network_mode: host
     ports:
       - '9199:9199'
@@ -44,6 +53,7 @@ services:
   smartctl-exporter:
     container_name: smartctl-exporter
     image: quay.io/prometheuscommunity/smartctl-exporter:v0.15.0
+    logging: *default-logging
     ports:
       - 9633:9633
     privileged: true

@@ -38,10 +38,9 @@ services:
     # renovate: datasource=docker depName=codeberg.org/towonel/towonel-node
     image: codeberg.org/towonel/towonel-node:1.16.0
     logging:
-      driver: json-file
+      driver: journald
       options:
-        max-size: "10m"
-        max-file: "3"
+        tag: towonel-hub
     ports:
       - 22:22
       - "51820:51820/udp"

@@ -18,6 +18,10 @@ services:
       TELEGRAM_ID: ${GATUS_TELEGRAM_ID}
       REMOTE_STATUS_HOSTNAME: status.codewalker.dev
       REMOTE_HEARTBEAT_TOKEN: ${GATUS_REMOTE_HEARTBEAT_TOKEN}
+    logging:
+      driver: journald
+      options:
+        tag: gatus
     volumes:
       - gatus-config:/config
     configs:
