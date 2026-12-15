@@ -79,7 +79,7 @@ An application field that has an infrastructure name moves to its OTel name.
 | Case | Result |
 |---|---|
 | Pod event with an existing `host` (for example authentik HTTP `host` = `authentik.codewalker.dev`) | `host` moves to `server.address`. |
-| Envoy `:authority` | The envoy parser moves it to `url.domain`. |
+| Envoy `:authority` | The shared VRL moves it to `url.domain`. |
 | Pod event | `host.name` and `k8s.node.name` come from `kubernetes.pod_node_name`. |
 | Non-pod event with `host` | `host` moves to `host.name`. |
 

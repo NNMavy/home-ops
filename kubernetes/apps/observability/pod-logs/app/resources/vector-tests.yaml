@@ -70,7 +70,8 @@ tests:
           - type: vrl
             source: |
               assert!(!exists(.message))
-              assert_eq!(.":authority", "app.codewalker.dev")
+              assert_eq!(."url.domain", "app.codewalker.dev")
+              assert!(!exists(.":authority"))
               assert_eq!(."x-forwarded-for", "203.0.113.9")
               assert_eq!(.response_code, 200)
               assert_eq!(."host.name", "k8s-0")

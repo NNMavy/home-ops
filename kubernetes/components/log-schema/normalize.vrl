@@ -38,6 +38,10 @@ if !is_null(node) {
 } else if exists(.host) && !exists(."host.name") {
   ."host.name" = del(.host)
 }
+# The HTTP/2 `:authority` (envoy access log) is the request host.
+if exists(.":authority") && !exists(."url.domain") {
+  ."url.domain" = del(.":authority")
+}
 if exists(.source) && !exists(."starforge.source") {
   ."starforge.source" = del(.source)
 }

@@ -76,7 +76,8 @@ tests:
             source: |
               assert_eq!(."host.name", "k8s-2")
               assert_eq!(.response_code, 503)
-              assert_eq!(.":authority", "app.codewalker.dev")
+              assert_eq!(."url.domain", "app.codewalker.dev")
+              assert!(!exists(.":authority"))
               assert!(!exists(.message))
               assert_eq!(.severity_number, 0)
               assert_eq!(."starforge.parse_status", "ok")
