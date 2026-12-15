@@ -491,7 +491,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "host:in(hyperdrive,cluster) | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (action) sum(requests) n",
+          "expr": "host:in(hyperdrive,cluster) action:in(allowed,blocked) | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (action) sum(requests) n",
           "refId": "A",
           "queryType": "statsRange"
         }
@@ -1938,7 +1938,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "host:in(hyperdrive,cluster) src_ip:=\"$ip\" | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (action, reason, dest, entry) sum(requests) n, min(_time) first_seen, max(_time) last_seen, any(country) country, any(as_org) network | sort by (n desc)",
+          "expr": "host:in(hyperdrive,cluster) action:in(allowed,blocked) src_ip:=\"$ip\" | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | stats by (action, reason, dest, entry) sum(requests) n, min(_time) first_seen, max(_time) last_seen, any(country) country, any(as_org) network | sort by (n desc)",
           "refId": "A",
           "queryType": "instant"
         }
@@ -2168,7 +2168,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "host:in(hyperdrive,cluster) src_ip:=\"$ip\" | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | sort by (_time desc) | limit 200 | fields _time, action, reason, dest, entry, http_method, http_uri, http_status, proto, dst_port",
+          "expr": "host:in(hyperdrive,cluster) action:in(allowed,blocked) src_ip:=\"$ip\" | format if (requests:\"\") \"1\" as requests | format if (entry:=firewall-bouncer) \"CrowdSec blocklist\" as reason | format if (entry:=firewall-bouncer country:in(RU,IL,IR,CN,KP,BY,CU)) \"Geo-block\" as reason | format if (entry:=ufw) \"Port not open\" as reason | format if (entry:=ufw src_ip:fe80*) \"IPv6 link-local noise\" as reason | format if (entry:=caddy-site http_status:=0) \"Not on IP allowlist\" as reason | format if (entry:=caddy-site http_status:=401) \"Bad credentials\" as reason | format if (entry:=caddy-site http_status:=403) \"Forbidden\" as reason | format if (entry:=ssh) \"SSH login failed\" as reason | format if (action:=allowed) \"allowed\" as reason | format if (proto:*) \"<proto>/<dst_port>\" as dest | format if (entry:=ssh) \"ssh\" as dest | format if (entry:=cluster-site) \"cluster site (envoy-external)\" as dest | format if (http_host:*) \"<http_host>\" as dest | replace (\":443\", \"\") at dest | replace (\"ICMP/\", \"ICMP\") at dest | sort by (_time desc) | limit 200 | fields _time, action, reason, dest, entry, http_method, http_uri, http_status, proto, dst_port",
           "refId": "A",
           "queryType": "instant"
         }
@@ -2368,7 +2368,7 @@
       "links": [
         {
           "title": "Open these events in Explore",
-          "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20src_ip:=%5C%22${ip}%5C%22%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
+          "url": "/explore?schemaVersion=1&orgId=1&panes={%22a%22:{%22datasource%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22,%22queries%22:%5B{%22refId%22:%22A%22,%22expr%22:%22host:in(hyperdrive,cluster)%20action:in(allowed,blocked)%20src_ip:=%5C%22${ip}%5C%22%22,%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22,%22uid%22:%227c246f4c-8825-4775-88ba-9312d32af98e%22},%22queryType%22:%22instant%22}%5D,%22range%22:{%22from%22:%22${__from}%22,%22to%22:%22${__to}%22}}}",
           "targetBlank": true
         }
       ]
@@ -3066,7 +3066,7 @@
           "id": 32,
           "type": "timeseries",
           "title": "Vector: events into VictoriaLogs and journal events dropped",
-          "description": "Vector internal metrics. 'discarded' includes the intentional drops of non-traffic journal lines.",
+          "description": "Vector internal metrics. 'victoria_logs' is the traffic rows, 'victoria_logs_journal' is all other journal entries. 'discarded' must stay 0: no journal entry is dropped.",
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
@@ -3096,7 +3096,7 @@
                 "type": "prometheus",
                 "uid": "${DS_PROMETHEUS}"
               },
-              "expr": "sum by (component_id) (rate(vector_component_sent_events_total{namespace=\"observability\",job=\"hyperdrive-journal\",component_id=~\"victoria_logs|inbound_metric\"}[$__rate_interval]))",
+              "expr": "sum by (component_id) (rate(vector_component_sent_events_total{namespace=\"observability\",job=\"hyperdrive-journal\",component_id=~\"victoria_logs|victoria_logs_journal|inbound_metric\"}[$__rate_interval]))",
               "refId": "A",
               "legendFormat": "sent {{component_id}}"
             },
