@@ -138,10 +138,98 @@ if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) {
 }
 
 # --- e. Format parsers --------------------------------------------------------
-# Add the parsers of #1388-#1397 here, one block for each `starforge.format`
-# value. Each block must:
+# One block for each `starforge.format` value. Each block must:
 #   1. Run only for its own format.
-#   2. Rename and move fields only. Do not change a value.
+#   2. Add fields only. Do not change a value.
 #   3. Set `starforge.parse_status` to `ok` or `malformed`.
 #   4. Never abort. Handle each fallible call with `??` or an error variable.
-# (no parsers yet)
+e_fmt = ."starforge.format"
+if is_null(e_fmt) { e_fmt = .starforge.format }
+e_src = ."starforge.source"
+if is_null(e_src) { e_src = .starforge.source }
+e_raw = string(.message) ?? ""
+
+# UniFi CEF (#1388). The caller sets the source `unifi-cef` only for a trusted
+# sender. A CEF line with a different source is not parsed.
+if e_fmt == "cef" && e_src == "unifi-cef" {
+  cef_at = int(find(e_raw, "CEF:")) ?? 0
+  cef, cerr = parse_cef(slice(e_raw, cef_at) ?? e_raw)
+  if cerr == null {
+    .cef_vendor = cef.deviceVendor
+    .cef_product = cef.deviceProduct
+    .cef_device_version = cef.deviceVersion
+    .cef_signature = cef.deviceEventClassId
+    .cef_name = cef.name
+    .cef_severity = cef.severity
+    ."service.name" = to_string(cef.deviceProduct)
+    hdr = ["cefVersion", "deviceVendor", "deviceProduct", "deviceVersion", "deviceEventClassId", "name", "severity"]
+    for_each(cef) -> |k, v| {
+      if !includes(hdr, k) {
+        . = set(., ["cef_ext_" + k], v) ?? .
+      }
+    }
+    # The CEF severity (0-10) is the common severity only if the row has no
+    # other severity (the gateway sends CEF with no syslog priority).
+    # `cef_severity` stays as received.
+    # 0-3 info (9), 4-6 warn (13), 7-8 error (17), 9-10 fatal (21).
+    if !exists(.severity_text) {
+      .severity_text = cef.severity
+      sn = to_int(string(cef.severity) ?? "") ?? -1
+      .severity_number = if sn >= 0 && sn <= 3 {
+        9
+      } else if sn >= 4 && sn <= 6 {
+        13
+      } else if sn >= 7 && sn <= 8 {
+        17
+      } else if sn >= 9 && sn <= 10 {
+        21
+      } else {
+        0
+      }
+    }
+    ."starforge.parse_status" = "ok"
+  } else {
+    .parse_error = cerr
+    ."starforge.parse_status" = "malformed"
+  }
+}
+
+# UniFi gateway firewall line, iptables LOG (#1388). The caller sets the source
+# `unifi` only for a trusted sender.
+if e_fmt == "unifi-firewall" && e_src == "unifi" {
+  # Each field comes from the first match of its key: `LEN=` and `ID=` can
+  # occur twice in one line. A key that is absent gives no field.
+  m, e = parse_regex(e_raw, r'\[(?P<rule>[A-Za-z0-9_]+-(?P<act>[A-Z])-\d+)\]')
+  if e == null {
+    ."starforge.firewall.rule" = m.rule
+    # The letter in the rule tag is the action. The severity is not.
+    if m.act == "A" {
+      .action = "allowed"
+    } else if m.act == "D" || m.act == "R" {
+      .action = "blocked"
+    }
+  }
+  m, e = parse_regex(e_raw, r'\bDESCR="(?P<v>[^"]*)"')
+  if e == null { ."starforge.firewall.rule_description" = m.v }
+  m, e = parse_regex(e_raw, r'\bIN=(?P<v>[^\s=]+)')
+  if e == null { ."starforge.in_interface" = m.v }
+  m, e = parse_regex(e_raw, r'\bOUT=(?P<v>[^\s=]+)')
+  if e == null { ."starforge.out_interface" = m.v }
+  m, e = parse_regex(e_raw, r'\bSRC=(?P<v>[^\s=]+)')
+  if e == null { ."source.address" = m.v }
+  m, e = parse_regex(e_raw, r'\bDST=(?P<v>[^\s=]+)')
+  if e == null { ."destination.address" = m.v }
+  m, e = parse_regex(e_raw, r'\bSPT=(?P<v>\d+)')
+  if e == null { ."source.port" = to_int(m.v) ?? m.v }
+  m, e = parse_regex(e_raw, r'\bDPT=(?P<v>\d+)')
+  if e == null { ."destination.port" = to_int(m.v) ?? m.v }
+  m, e = parse_regex(e_raw, r'\bPROTO=(?P<v>[^\s=]+)')
+  if e == null { ."network.transport" = downcase(string(m.v) ?? "") }
+  m, e = parse_regex(e_raw, r'\bLEN=(?P<v>\d+)')
+  if e == null { ."starforge.ip_length" = to_int(m.v) ?? m.v }
+  if exists(."source.address") && exists(."destination.address") {
+    ."starforge.parse_status" = "ok"
+  } else {
+    ."starforge.parse_status" = "malformed"
+  }
+}

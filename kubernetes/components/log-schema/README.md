@@ -30,9 +30,9 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 |---|---|---|
 | `host.name` | Host that made the log. For pods: the node (`kubernetes.pod_node_name`). | caller sets `host`; shared VRL moves it |
 | `k8s.node.name` | Node name. Pod events only. | shared VRL, from `kubernetes.pod_node_name` |
-| `starforge.source` | Transport: `talos`, `talos-kernel`, `syslog`, `unifi-cef`, `journald`, `docker`, `kmsg` ... | caller sets `source`; shared VRL moves it |
+| `starforge.source` | Transport: `talos`, `talos-kernel`, `syslog`, `unifi`, `unifi-cef`, `journald`, `docker`, `kmsg` ... | caller sets `source`; shared VRL moves it |
 | `service.name` | Service, unit, container or app name. | caller sets `service`; shared VRL moves it |
-| `starforge.format` | Format of `message` (`json`, `cef`, `klog` ...). Optional. | caller or a format parser (#1388-#1397) |
+| `starforge.format` | Format of `message` (`json`, `cef`, `unifi-firewall`, `klog` ...). Optional. | caller or a format parser (#1388-#1397) |
 | `event.name` | Event class (old `entry`). | format parser, or caller |
 | `message` | Log text. It is the `_msg` field. It can be absent (for example an envoy row). | source |
 | `timestamp` | Event time. It is the `_time` field. | source or caller |
@@ -49,7 +49,9 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 | Value | When |
 |---|---|
 | `malformed` | The caller set `parse_error`, or `starforge.format` is `json` and `message` is not a JSON object. |
+| `malformed` | A format parser ran and could not parse the row (CEF header not complete, firewall line with no address). |
 | `unsupported` | `starforge.format` is set to a format that has no parser. |
+| `unsupported` | The format has a parser, but the source is not trusted for it (a CEF or firewall line from a sender that is not the UniFi gateway). |
 | `ok` | All other rows. |
 
 ## HTTP, network and application fields
@@ -66,11 +68,18 @@ The shared VRL does not set them.
 | `client.address` | Client IP of an HTTP request. |
 | `server.address` | Server host of an application. For example the authentik HTTP `host`. |
 | `source.address` | Source IP of a network event (firewall, SSH). |
+| `destination.address` | Destination IP of a network event. |
+| `source.port` | Source port of a network event. |
 | `destination.port` | Destination port of a network event. |
 | `network.transport` | Protocol, for example `tcp`, `udp`. |
 | `user_agent.original` | User agent. |
 | `log.iostream` | `stdout` or `stderr` of a container. |
 | `starforge.duration` | Duration of a request or an event. |
+| `action` | Firewall decision: `allowed` or `blocked`. It does not come from the severity. |
+| `starforge.firewall.rule` | Firewall rule tag, for example `CUSTOM2_WAN-A-10000`. |
+| `starforge.firewall.rule_description` | Rule description (`DESCR=`). |
+| `starforge.in_interface`, `starforge.out_interface` | Interfaces of a firewall event (`IN=`, `OUT=`). |
+| `starforge.ip_length` | IP packet length (first `LEN=`). |
 
 ## Conflict rule
 
@@ -122,6 +131,10 @@ The shared VRL sets `severity_number`. `severity_text` keeps the source value.
 | | | W | 13 |
 | | | E | 17 |
 | | | F | 21 |
+| CEF | `cef_severity` (0-10), only if the row has no other severity field | 0-3 | 9 |
+| | | 4-6 | 13 |
+| | | 7-8 | 17 |
+| | | 9-10 | 21 |
 | any | other value, for example number 35 or `loud` | | 0 |
 | any | no severity field | | 0 (`severity_text` is not set) |
 
@@ -190,6 +203,51 @@ in these cases:
 
 The key `message` is the exception: it is the log text of the line.
 `log.record.original` holds the raw line and the fields that Vector received.
+
+## UniFi gateway (#1388)
+
+The UniFi gateway sends three kinds of lines to `log-ingest`. The sender IP
+gives the trust. The payload gives the format. These are two separate checks.
+
+| Line | `starforge.source` | `starforge.format` | Parser |
+|---|---|---|---|
+| CEF event (`CEF:0\|Ubiquiti\|UniFi Network\|...`) | `unifi-cef` | `cef` | shared VRL |
+| Firewall line (`[<chain>-<letter>-<n>] ... SRC= DST=`) | `unifi` | `unifi-firewall` | shared VRL |
+| Other gateway syslog line | `unifi` | not set | none |
+
+1. `log-ingest` sets `starforge.format` from the payload, for each sender.
+   The marker (the CEF header or the rule tag) must be at the start of the
+   line, directly after the syslog header. A marker later in the text does
+   not set a format, because that text can come from a network client.
+2. `log-ingest` sets `host` = `unifi` and a UniFi source only for a sender in
+   `unifi_senders`.
+3. The shared VRL parses a format only for a UniFi source. A CEF or firewall
+   line from a different sender keeps `starforge.source` = `syslog` and its
+   own host. It gets `starforge.parse_status` = `unsupported` and no parsed
+   fields.
+
+CEF row: the header gives `cef_vendor`, `cef_product`, `cef_device_version`,
+`cef_signature`, `cef_name` and `cef_severity`. Each extension key gives
+`cef_ext_<key>`. `service.name` is the CEF product. `cef_severity` stays as
+received. It gives `severity_text` and `severity_number` only if the row has
+no syslog priority.
+
+Firewall row: each field comes from the first match of its key. A key that is
+absent gives no field.
+
+| Key in the line | Field |
+|---|---|
+| `[CUSTOM2_WAN-A-10000]` | `starforge.firewall.rule`. The letter gives `action`: `A` = `allowed`, `D` or `R` = `blocked`. A different letter gives no `action`. |
+| `DESCR="..."` | `starforge.firewall.rule_description` |
+| `IN=`, `OUT=` | `starforge.in_interface`, `starforge.out_interface` |
+| `SRC=`, `DST=` | `source.address`, `destination.address` |
+| `SPT=`, `DPT=` | `source.port`, `destination.port` (integer) |
+| `PROTO=` | `network.transport` (lower case) |
+| first `LEN=` | `starforge.ip_length` (integer) |
+
+The severity of a firewall row is the syslog priority. The gateway sends
+`notice` for an allowed and for a blocked packet. Use `action` for the
+decision.
 
 ## Use in an app
 

@@ -242,7 +242,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.message, "just some text")
-              assert_eq!(."starforge.source", "unifi-cef")
+              assert_eq!(."starforge.source", "unifi")
               assert_eq!(."host.name", "unifi")
               assert_eq!(."service.name", "unknown")
               assert!(!exists(.cef_vendor))
@@ -410,3 +410,280 @@ tests:
               assert_eq!(."host.name", "leia")
               assert_eq!(.severity_text, "3")
               assert_eq!(.severity_number, 17)
+
+  # UniFi gateway formats (#1388). The sender IP gives the trust. The payload
+  # gives the format. Real line shapes from VictoriaLogs.
+  - name: unifi cef line gets the format and the cef severity
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: 'Dec 15 14:50:06 unifigw CEF:0|Ubiquiti|UniFi Network|11.0.104|543|Policy-Based Routing Stopped|7|UNIFIcategory=Security UNIFIhost=unifigw msg=client stopped'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "Dec 15 14:50:06 unifigw CEF:0|Ubiquiti|UniFi Network|11.0.104|543|Policy-Based Routing Stopped|7|UNIFIcategory=Security UNIFIhost=unifigw msg=client stopped")
+              assert_eq!(."log.record.original", .message)
+              assert_eq!(."host.name", "unifi")
+              assert_eq!(."starforge.source", "unifi-cef")
+              assert_eq!(."starforge.format", "cef")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "UniFi Network")
+              assert_eq!(.cef_signature, "543")
+              assert_eq!(.cef_severity, "7")
+              assert_eq!(.cef_ext_UNIFIcategory, "Security")
+              assert_eq!(.severity_text, "7")
+              assert_eq!(.severity_number, 17)
+
+  - name: unifi cef line with a syslog priority keeps the syslog level
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<14>Dec 15 10:00:00 UDMPro CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|9|src=172.16.1.20'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "info")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.cef_severity, "9")
+
+  - name: unifi cef line with a broken header is malformed and stays
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: 'Dec 15 14:50:06 unifigw CEF:0|Ubiquiti|UniFi Network'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "Dec 15 14:50:06 unifigw CEF:0|Ubiquiti|UniFi Network")
+              assert_eq!(."host.name", "unifi")
+              assert_eq!(."starforge.source", "unifi-cef")
+              assert_eq!(."starforge.format", "cef")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert!(exists(.parse_error))
+              assert!(!exists(.cef_vendor))
+
+  - name: unifi firewall tcp line
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<13>Dec 15 14:53:49 unifigw unifigw [CUSTOM2_WAN-A-10000] DESCR="vpn-wan Allow All" IN=br90 OUT=wgclt1 MAC=94:2a:6f:f2:8f:15:e2:d9:70:47:5c:d9:08:00 SRC=172.16.90.10 DST=49.86.40.227 LEN=60 TOS=00 PREC=0x00 TTL=63 ID=17305 DF PROTO=TCP SPT=45203 DPT=25885 SEQ=1950090636 ACK=0 WINDOW=35840 SYN URGP=0 MARK=0x21670000 '
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>Dec 15 14:53:49 unifigw unifigw [CUSTOM2_WAN-A-10000] DESCR=\"vpn-wan Allow All\" IN=br90 OUT=wgclt1 MAC=94:2a:6f:f2:8f:15:e2:d9:70:47:5c:d9:08:00 SRC=172.16.90.10 DST=49.86.40.227 LEN=60 TOS=00 PREC=0x00 TTL=63 ID=17305 DF PROTO=TCP SPT=45203 DPT=25885 SEQ=1950090636 ACK=0 WINDOW=35840 SYN URGP=0 MARK=0x21670000 ")
+              assert_eq!(."log.record.original", .message)
+              assert_eq!(."host.name", "unifi")
+              assert_eq!(."starforge.source", "unifi")
+              assert_eq!(."starforge.format", "unifi-firewall")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "unifigw")
+              assert_eq!(.level, "notice")
+              assert_eq!(.severity_number, 10)
+              assert_eq!(.action, "allowed")
+              assert_eq!(."starforge.firewall.rule", "CUSTOM2_WAN-A-10000")
+              assert_eq!(."starforge.firewall.rule_description", "vpn-wan Allow All")
+              assert_eq!(."starforge.in_interface", "br90")
+              assert_eq!(."starforge.out_interface", "wgclt1")
+              assert_eq!(."source.address", "172.16.90.10")
+              assert_eq!(."destination.address", "49.86.40.227")
+              assert_eq!(."source.port", 45203)
+              assert_eq!(."destination.port", 25885)
+              assert_eq!(."network.transport", "tcp")
+              assert_eq!(."starforge.ip_length", 60)
+              assert!(!exists(.cef_vendor))
+
+  - name: unifi firewall udp line uses the first LEN
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<13>Dec 15 14:53:50 unifigw unifigw [LAN_CUSTOM3-A-10000] DESCR="Test" IN=br40 OUT=br50 MAC=94:2a:6f:f2:8f:15:f0:9f:c2:3c:e3:3a:08:00 SRC=172.16.40.102 DST=172.16.50.104 LEN=267 TOS=00 PREC=0x00 TTL=63 ID=47937 DF PROTO=UDP SPT=46309 DPT=514 LEN=247 MARK=0x21940000 '
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.format", "unifi-firewall")
+              assert_eq!(."starforge.ip_length", 267)
+              assert_eq!(."network.transport", "udp")
+              assert_eq!(."destination.port", 514)
+
+  - name: unifi firewall icmp line has no ports
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<13>Dec 15 14:50:33 unifigw unifigw [CUSTOM3_CUSTOM3-A-10001] DESCR="Allow All Servers" IN=br50 OUT=br13 MAC=94:2a:6f:f2:8f:15:88:ae:dd:66:b2:e3:08:00 SRC=172.16.50.12 DST=172.16.13.11 LEN=56 TOS=00 PREC=0x00 TTL=62 ID=61112 DF PROTO=ICMP TYPE=8 CODE=0 ID=29692 SEQ=35544 MARK=0x21940000 '
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."network.transport", "icmp")
+              assert!(!exists(."source.port"))
+              assert!(!exists(."destination.port"))
+
+  - name: unifi firewall drop line is blocked and keeps the level notice
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<13>Dec 15 14:18:52 unifigw unifigw [CUSTOM2_WAN-D-10032] DESCR="iot-wan Block All" IN=br15 OUT=ppp0 MAC=94:2a:6f:f2:8f:15:28:37:2f:37:17:44:08:00 SRC=172.16.15.75 DST=35.242.243.136 LEN=44 TOS=00 PREC=0x00 TTL=254 ID=20511 PROTO=TCP SPT=58458 DPT=443 SEQ=3937121400 ACK=0 WINDOW=5760 SYN URGP=0 MARK=0x21940000 '
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.action, "blocked")
+              assert_eq!(.level, "notice")
+              assert_eq!(.severity_number, 10)
+              assert_eq!(."destination.port", 443)
+
+  - name: ordinary gateway syslog line is unifi with no format
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<30>Dec 15 14:53:49 unifigw dnsmasq[1234]: query[A] example.com from 172.16.1.5'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<30>Dec 15 14:53:49 unifigw dnsmasq[1234]: query[A] example.com from 172.16.1.5")
+              assert_eq!(."host.name", "unifi")
+              assert_eq!(."starforge.source", "unifi")
+              assert!(!exists(."starforge.format"))
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "dnsmasq")
+              assert_eq!(.level, "info")
+              assert!(!exists(."source.address"))
+              assert!(!exists(.action))
+              assert!(!exists(.cef_vendor))
+
+  - name: cef header from an untrusted sender gets the format only
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.99
+          message: '<14>Dec 15 10:00:00 UDMPro CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|1|src=172.16.1.20'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<14>Dec 15 10:00:00 UDMPro CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|1|src=172.16.1.20")
+              assert_eq!(."host.name", "UDMPro")
+              assert_eq!(."starforge.source", "syslog")
+              assert_eq!(."starforge.format", "cef")
+              assert_eq!(."starforge.parse_status", "unsupported")
+              assert_eq!(.severity_text, "info")
+              assert!(!exists(.cef_vendor))
+              assert!(!exists(.cef_severity))
+              assert!(!exists(.cef_ext_src))
+
+  - name: firewall line from an untrusted sender gets the format only
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.99
+          message: '<13>Dec 15 14:53:49 fake fake [CUSTOM2_WAN-A-10000] DESCR="x" IN=br90 OUT=wg SRC=1.2.3.4 DST=5.6.7.8 LEN=60 PROTO=TCP SPT=1 DPT=2 '
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "fake")
+              assert_eq!(."starforge.source", "syslog")
+              assert_eq!(."starforge.format", "unifi-firewall")
+              assert_eq!(."starforge.parse_status", "unsupported")
+              assert!(!exists(."source.address"))
+              assert!(!exists(.action))
+              assert!(!exists(."starforge.firewall.rule"))
+
+  # A marker in the text of a gateway line does not set a format. That text
+  # can come from a network client.
+  - name: cef header in the text of a gateway line does not set the cef format
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<30>Dec 15 17:08:41 unifigw unifigw dnsmasq-dhcp[2601579]: DHCPACK(br15) 172.16.15.20 00:11:22:33:44:55 CEF:0|Ubiquiti|UniFi Network|1|1|Spoof|10|src=1.2.3.4'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.record.original", .message)
+              assert_eq!(."host.name", "unifi")
+              assert_eq!(."starforge.source", "unifi")
+              assert!(!exists(."starforge.format"))
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(.severity_text, "info")
+              assert!(!exists(.cef_name))
+              assert!(!exists(.cef_severity))
+              assert!(!exists(.cef_ext_src))
+
+  - name: cef header directly after a program tag does not set the cef format
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<30>Dec 15 17:08:41 unifigw unifigw hostapd[4242]: CEF:0|Ubiquiti|UniFi Network|1|1|Spoof|10|src=1.2.3.4'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.record.original", .message)
+              assert_eq!(."starforge.source", "unifi")
+              assert!(!exists(."starforge.format"))
+              assert_eq!(.severity_text, "info")
+              assert!(!exists(.cef_name))
+              assert!(!exists(.cef_severity))
+
+  - name: firewall rule tag in the text of a gateway line does not set the firewall format
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<30>Dec 15 17:08:41 unifigw unifigw hostapd[4242]: client name [CUSTOM2_WAN-D-10032] SRC=1.2.3.4 DST=5.6.7.8 PROTO=TCP SPT=1 DPT=2'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.record.original", .message)
+              assert_eq!(."starforge.source", "unifi")
+              assert!(!exists(."starforge.format"))
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(.action))
+              assert!(!exists(."source.address"))
+              assert!(!exists(."starforge.firewall.rule"))
