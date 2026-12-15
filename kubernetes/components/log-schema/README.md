@@ -81,6 +81,7 @@ An application field that has an infrastructure name moves to its OTel name.
 | Pod event with an existing `host` (for example authentik HTTP `host` = `authentik.codewalker.dev`) | `host` moves to `server.address`. |
 | Envoy `:authority` | The shared VRL moves it to `url.domain`. |
 | Pod event | `host.name` and `k8s.node.name` come from `kubernetes.pod_node_name`. |
+| Pod JSON line with a pipeline or schema key (for example `service.name`, `file`) | The key moves to `app.<key>`. See "Pod logs (Vector DaemonSet)". |
 | Non-pod event with `host` | `host` moves to `host.name`. |
 
 If the target field exists already, the shared VRL does not overwrite it. It
@@ -177,9 +178,18 @@ to the names that the dashboards use. All `kubernetes.*` names stay.
 | `kubernetes.pod_ip`, `kubernetes.container_image`, `kubernetes.container_id` | same name |
 | `file`, `source_type`, `timestamp` | same name |
 
-A JSON field of the application with the name `kubernetes` moves to
-`app.kubernetes`. The Vector metadata keeps its name. `log.record.original`
-holds the raw line and the fields that Vector received.
+A JSON key of the application moves to `app.<key>`, with the value unchanged,
+in these cases:
+
+- The event has the key already (`kubernetes`, `file`, `stream`, `timestamp`,
+  `source_type`, `log.record.original`). The Vector value keeps its name.
+- The key starts with a schema name: `log.record.`, `host.`, `service.`,
+  `severity_`, `starforge.`, `k8s.` or `kubernetes`. Thus an application
+  cannot set `service.name`, `severity_number` or the receipt time, and a
+  dotted key such as `kubernetes.pod_name` cannot collide with the metadata.
+
+The key `message` is the exception: it is the log text of the line.
+`log.record.original` holds the raw line and the fields that Vector received.
 
 ## Use in an app
 

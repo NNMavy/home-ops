@@ -67,17 +67,36 @@ transforms:
       # vlagent did. The raw line stays in `log.record.original`. `message`
       # holds the raw line only if the line is not a JSON object. The sink
       # reads the log text from the first present field of message, msg, log,
-      # event and log_message. The `kubernetes` field of Vector is not
-      # replaced.
+      # event and log_message.
+      #
+      # An application key must not replace a pipeline field or take a schema
+      # name. Such a key moves to `app.<key>`, with its value unchanged:
+      #   - a key that the event already has (`kubernetes`, `file`,
+      #     `timestamp`, `source_type`, `log.record.original`, ...);
+      #   - a key in the schema namespaces (`log.record.`, `host.`,
+      #     `service.`, `severity_`, `starforge.`, `k8s.`, `kubernetes`).
+      #     Without this, an app value such as `service.name` or
+      #     `severity_number` would win in the shared VRL, and a dotted
+      #     `kubernetes.pod_name` would collide with the flattened metadata.
       raw = string(.message) ?? ""
       if starts_with(raw, "{") {
         parsed, perr = parse_json(raw)
         if perr == null && is_object(parsed) {
-          obj = object!(parsed)
-          if exists(obj.kubernetes) {
-            obj."app.kubernetes" = del(obj.kubernetes)
-          }
           del(.message)
+          reserved = ["log.record.", "host.", "service.", "severity_", "starforge.", "k8s.", "kubernetes"]
+          taken = keys(.)
+          obj = {}
+          for_each(object!(parsed)) -> |key, value| {
+            moved = includes(taken, key)
+            for_each(reserved) -> |_i, prefix| {
+              if starts_with(key, prefix) { moved = true }
+            }
+            if moved {
+              obj = set!(obj, ["app." + key], value)
+            } else {
+              obj = set!(obj, [key], value)
+            }
+          }
           . = merge(., obj)
         } else {
           .parse_error = "line starts with a brace but is not a JSON object"

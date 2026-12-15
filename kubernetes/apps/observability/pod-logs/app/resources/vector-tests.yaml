@@ -199,3 +199,73 @@ tests:
               assert_eq!(."k8s.node.name", "k8s-1")
               assert_eq!(."service.name", "app")
               assert_eq!(."app.kubernetes", {"pod_name": "fake", "cluster": "c1"})
+
+  - name: app keys with pipeline or schema names move to app.<key>
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"msg":"x","log.record.original":"APP","service.name":"appsvc","severity_number":99,"starforge.receipt_time":"T","host.name":"apphost","k8s.node.name":"appnode","kubernetes.pod_name":"fake","file":"main.go","source_type":"app","timestamp":"2020-01-01T00:00:00Z","level":"error"}'
+          stream: stdout
+          file: /var/log/pods/default_app-1_u/app/0.log
+          timestamp: '2026-12-15T12:00:00Z'
+          source_type: kubernetes_logs
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              # Pipeline values win.
+              orig = parse_json!(."log.record.original")
+              assert_eq!(orig.message, "{\"msg\":\"x\",\"log.record.original\":\"APP\",\"service.name\":\"appsvc\",\"severity_number\":99,\"starforge.receipt_time\":\"T\",\"host.name\":\"apphost\",\"k8s.node.name\":\"appnode\",\"kubernetes.pod_name\":\"fake\",\"file\":\"main.go\",\"source_type\":\"app\",\"timestamp\":\"2020-01-01T00:00:00Z\",\"level\":\"error\"}")
+              assert_eq!(."service.name", "app")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(."k8s.node.name", "k8s-1")
+              assert_eq!(.kubernetes.pod_name, "app-1")
+              assert_eq!(.file, "/var/log/pods/default_app-1_u/app/0.log")
+              assert_eq!(.source_type, "kubernetes_logs")
+              assert!(."starforge.receipt_time" != "T")
+              assert!(!exists(."kubernetes.pod_name"))
+              # App values stay, unchanged, under app.<key>.
+              assert_eq!(."app.log.record.original", "APP")
+              assert_eq!(."app.service.name", "appsvc")
+              assert_eq!(."app.severity_number", 99)
+              assert_eq!(."app.starforge.receipt_time", "T")
+              assert_eq!(."app.host.name", "apphost")
+              assert_eq!(."app.k8s.node.name", "appnode")
+              assert_eq!(."app.kubernetes.pod_name", "fake")
+              assert_eq!(."app.file", "main.go")
+              assert_eq!(."app.source_type", "app")
+              assert_eq!(."app.timestamp", "2020-01-01T00:00:00Z")
+              # Ordinary app keys keep their names.
+              assert_eq!(.msg, "x")
+              assert_eq!(.level, "error")
+              assert_eq!(.severity_text, "error")
+
+  - name: app key message is the log text, not a conflict
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"message":"hello","stream":"app-stream"}'
+          stream: stderr
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "hello")
+              assert_eq!(.stream, "app-stream")
+              assert_eq!(."log.iostream", "stderr")
+              assert!(!exists(."app.message"))
