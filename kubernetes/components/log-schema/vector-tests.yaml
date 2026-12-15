@@ -395,3 +395,126 @@ tests:
               assert_eq!(.message, "line with \"quotes\", tab\t, unicode é 日本 and a trailing space ")
               assert_eq!(.nested.b, [1, 2, 3])
               assert_eq!(.status, 200)
+
+  # --- e. Format parsers: UniFi CEF (#1388) -----------------------------------
+  - name: unifi cef row gets the cef fields and the cef severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: unifi
+          source: unifi-cef
+          service: unifigw
+          starforge.format: cef
+          message: "Dec 15 14:50:06 unifigw CEF:0|Ubiquiti|UniFi Network|11.0.104|543|Policy-Based Routing Stopped|7|UNIFIcategory=Security UNIFIhost=unifigw msg=client stopped"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "Dec 15 14:50:06 unifigw CEF:0|Ubiquiti|UniFi Network|11.0.104|543|Policy-Based Routing Stopped|7|UNIFIcategory=Security UNIFIhost=unifigw msg=client stopped")
+              assert_eq!(."starforge.source", "unifi-cef")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "UniFi Network")
+              assert_eq!(.cef_vendor, "Ubiquiti")
+              assert_eq!(.cef_product, "UniFi Network")
+              assert_eq!(.cef_device_version, "11.0.104")
+              assert_eq!(.cef_signature, "543")
+              assert_eq!(.cef_name, "Policy-Based Routing Stopped")
+              assert_eq!(.cef_severity, "7")
+              assert_eq!(.cef_ext_UNIFIcategory, "Security")
+              assert_eq!(.cef_ext_msg, "client stopped")
+              assert_eq!(.severity_text, "7")
+              assert_eq!(.severity_number, 17)
+
+  - name: cef severity does not replace a syslog level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: unifi
+          source: unifi-cef
+          level: info
+          starforge.format: cef
+          message: "<14>Dec 15 10:00:00 UDMPro CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|9|src=172.16.1.20"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "info")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.cef_severity, "9")
+              assert_eq!(.cef_ext_src, "172.16.1.20")
+
+  - name: cef severity bands
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields: {source: unifi-cef, starforge.format: cef, message: "CEF:0|U|P|1|1|n|0|a=b"}
+      - insert_at: normalize
+        type: log
+        log_fields: {source: unifi-cef, starforge.format: cef, message: "CEF:0|U|P|1|1|n|3|a=b"}
+      - insert_at: normalize
+        type: log
+        log_fields: {source: unifi-cef, starforge.format: cef, message: "CEF:0|U|P|1|1|n|4|a=b"}
+      - insert_at: normalize
+        type: log
+        log_fields: {source: unifi-cef, starforge.format: cef, message: "CEF:0|U|P|1|1|n|6|a=b"}
+      - insert_at: normalize
+        type: log
+        log_fields: {source: unifi-cef, starforge.format: cef, message: "CEF:0|U|P|1|1|n|8|a=b"}
+      - insert_at: normalize
+        type: log
+        log_fields: {source: unifi-cef, starforge.format: cef, message: "CEF:0|U|P|1|1|n|10|a=b"}
+      - insert_at: normalize
+        type: log
+        log_fields: {source: unifi-cef, starforge.format: cef, message: "CEF:0|U|P|1|1|n|High|a=b"}
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              want = {"0": 9, "3": 9, "4": 13, "6": 13, "8": 17, "10": 21, "High": 0}
+              assert_eq!(.severity_text, .cef_severity)
+              assert_eq!(.severity_number, get!(want, [string!(.cef_severity)]))
+
+  - name: cef row with a broken header is malformed and stays
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: unifi
+          source: unifi-cef
+          starforge.format: cef
+          message: "Dec 15 14:50:06 unifigw CEF:0|Ubiquiti|UniFi Network"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "Dec 15 14:50:06 unifigw CEF:0|Ubiquiti|UniFi Network")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert!(exists(.parse_error))
+              assert!(!exists(.cef_vendor))
+              assert_eq!(.severity_number, 0)
+
+  - name: cef row with a source that is not unifi-cef is not parsed
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: UDMPro
+          source: syslog
+          starforge.format: cef
+          message: "CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|1|src=172.16.1.20"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "unsupported")
+              assert_eq!(."starforge.source", "syslog")
+              assert!(!exists(.cef_vendor))
+              assert!(!exists(.cef_ext_src))

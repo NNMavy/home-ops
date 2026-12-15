@@ -138,10 +138,58 @@ if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) {
 }
 
 # --- e. Format parsers --------------------------------------------------------
-# Add the parsers of #1388-#1397 here, one block for each `starforge.format`
-# value. Each block must:
+# One block for each `starforge.format` value. Each block must:
 #   1. Run only for its own format.
-#   2. Rename and move fields only. Do not change a value.
+#   2. Add fields only. Do not change a value.
 #   3. Set `starforge.parse_status` to `ok` or `malformed`.
 #   4. Never abort. Handle each fallible call with `??` or an error variable.
-# (no parsers yet)
+e_fmt = ."starforge.format"
+if is_null(e_fmt) { e_fmt = .starforge.format }
+e_src = ."starforge.source"
+if is_null(e_src) { e_src = .starforge.source }
+e_raw = string(.message) ?? ""
+
+# UniFi CEF (#1388). The caller sets the source `unifi-cef` only for a trusted
+# sender. A CEF line with a different source is not parsed.
+if e_fmt == "cef" && e_src == "unifi-cef" {
+  cef_at = int(find(e_raw, "CEF:")) ?? 0
+  cef, cerr = parse_cef(slice(e_raw, cef_at) ?? e_raw)
+  if cerr == null {
+    .cef_vendor = cef.deviceVendor
+    .cef_product = cef.deviceProduct
+    .cef_device_version = cef.deviceVersion
+    .cef_signature = cef.deviceEventClassId
+    .cef_name = cef.name
+    .cef_severity = cef.severity
+    ."service.name" = to_string(cef.deviceProduct)
+    hdr = ["cefVersion", "deviceVendor", "deviceProduct", "deviceVersion", "deviceEventClassId", "name", "severity"]
+    for_each(cef) -> |k, v| {
+      if !includes(hdr, k) {
+        . = set(., ["cef_ext_" + k], v) ?? .
+      }
+    }
+    # The CEF severity (0-10) is the common severity only if the row has no
+    # other severity (the gateway sends CEF with no syslog priority).
+    # `cef_severity` stays as received.
+    # 0-3 info (9), 4-6 warn (13), 7-8 error (17), 9-10 fatal (21).
+    if !exists(.severity_text) {
+      .severity_text = cef.severity
+      sn = to_int(string(cef.severity) ?? "") ?? -1
+      .severity_number = if sn >= 0 && sn <= 3 {
+        9
+      } else if sn >= 4 && sn <= 6 {
+        13
+      } else if sn >= 7 && sn <= 8 {
+        17
+      } else if sn >= 9 && sn <= 10 {
+        21
+      } else {
+        0
+      }
+    }
+    ."starforge.parse_status" = "ok"
+  } else {
+    .parse_error = cerr
+    ."starforge.parse_status" = "malformed"
+  }
+}
