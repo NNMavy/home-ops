@@ -5,9 +5,17 @@
 #   - 6051/TCP Talos kernel logs (json_lines)
 #   - 5514/TCP and 5514/UDP syslog (Service port 514), also UniFi CEF
 #   - 6000/TCP Vector agents on the Docker hosts (journald and docker logs)
-# Every row leaves with `host`, `source` and `service`. The transforms only
-# add fields. Nothing is dropped, changed or removed. The sender IP (Service
-# externalTrafficPolicy: Local) maps the known hosts to short names.
+# Every row leaves with `host.name`, `starforge.source` and `service.name`.
+# The source transforms only add fields. Nothing is dropped, changed or
+# removed. The sender IP (Service externalTrafficPolicy: Local) maps the known
+# hosts to short names.
+#
+# Each source transform first copies the received entry into
+# `log.record.original`. For a socket this is the raw line. Then the shared
+# transform `normalize` (the file normalize.vrl of the component
+# kubernetes/components/log-schema) renames the three identity fields and adds
+# `severity_number`, `starforge.receipt_time` and `starforge.parse_status`.
+# Add a parser for a new format (issues #1388-#1397) in normalize.vrl, not here.
 #
 # The sockets use the `bytes` codec and the remap parses the JSON. The `json`
 # codec drops a line that is not valid JSON. With `bytes`, such a line still
@@ -74,6 +82,7 @@ transforms:
     inputs: [talos_in]
     source: |
       raw = string(.message) ?? ""
+      ."log.record.original" = raw
       parsed, perr = parse_json(raw)
       if perr == null && is_object(parsed) {
         . = merge(., object!(parsed))
@@ -106,6 +115,7 @@ transforms:
     inputs: [talos_kernel_in]
     source: |
       raw = string(.message) ?? ""
+      ."log.record.original" = raw
       parsed, perr = parse_json(raw)
       if perr == null && is_object(parsed) {
         . = merge(., object!(parsed))
@@ -139,6 +149,7 @@ transforms:
     inputs: [syslog_tcp_in, syslog_udp_in]
     source: |
       raw = string(.message) ?? ""
+      ."log.record.original" = raw
       ip = string(.peer_ip) ?? ""
       .source = "syslog"
 
@@ -209,6 +220,8 @@ transforms:
     type: remap
     inputs: [agents_in]
     source: |
+      # The original copy is the entry as the agent sent it.
+      ."log.record.original" = encode_json(.)
       if !exists(.host) || .host == null || .host == "" {
         .host = "unknown"
       }
@@ -219,22 +232,30 @@ transforms:
         .service = "unknown"
       }
 
+  # Shared normalization. The file comes from the ConfigMap log-schema-vrl.
+  normalize:
+    type: remap
+    inputs: [talos, talos_kernel, syslog, agents]
+    file: /etc/log-schema/normalize.vrl
+    drop_on_error: false
+    drop_on_abort: false
+
   events_metric:
     type: log_to_metric
-    inputs: [talos, talos_kernel, syslog, agents]
+    inputs: [normalize]
     metrics:
       - type: counter
         field: message
         name: log_ingest_events_total
         tags:
-          host: "{{ host }}"
-          source: "{{ source }}"
+          host: '{{ "host.name" }}'
+          source: '{{ "starforge.source" }}'
 
 sinks:
   victoria_logs:
     type: http
-    inputs: [talos, talos_kernel, syslog, agents]
-    uri: http://victoria-logs-server.observability.svc.cluster.local:9428/insert/jsonline?_msg_field=message&_stream_fields=host,source,service&_time_field=timestamp
+    inputs: [normalize]
+    uri: http://victoria-logs-server.observability.svc.cluster.local:9428/insert/jsonline?_msg_field=message&_stream_fields=host.name,starforge.source,service.name&_time_field=timestamp
     method: post
     compression: gzip
     framing:

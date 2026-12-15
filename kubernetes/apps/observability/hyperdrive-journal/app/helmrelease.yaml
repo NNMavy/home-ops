@@ -166,6 +166,14 @@ spec:
               - path: /etc/vector/vector.yaml
                 subPath: vector.yaml
                 readOnly: true
+      log-schema:
+        type: configMap
+        name: log-schema-vrl
+        advancedMounts:
+          hyperdrive-journal:
+            vector:
+              - path: /etc/log-schema
+                readOnly: true
       secret:
         type: secret
         name: hyperdrive-journal-secret

@@ -55,6 +55,12 @@ spec:
           - path: /etc/vector/vector.yaml
             subPath: vector.yaml
             readOnly: true
+      log-schema:
+        type: configMap
+        name: log-schema-vrl
+        globalMounts:
+          - path: /etc/log-schema
+            readOnly: true
       data:
         type: emptyDir
         globalMounts:
