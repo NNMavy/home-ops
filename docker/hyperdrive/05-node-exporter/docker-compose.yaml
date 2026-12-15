@@ -29,7 +29,8 @@ services:
         - wget
         - '--no-verbose'
         - '--tries=1'
-        - '--spider'
+        # Read the full body: --spider closes early and node-exporter logs a broken pipe (#1385).
+        - '--output-document=/dev/null'
         - http://172.18.0.1:9100/metrics
       timeout: 5s
     volumes:
