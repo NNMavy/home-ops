@@ -1057,7 +1057,7 @@ tests:
       - insert_at: normalize
         type: log
         log_fields:
-          starforge.format: klog
+          starforge.format: "klog"
           message: "I1215 12:12:03.058750       1 httplog.go:132] \"HTTP\" verb=\"GET\" URI=\"/apis/x?a=b\" latency=\"4.167005ms\" userAgent=\"kube-controller-manager/v1.37.3 (linux/amd64)\" resp=200"
           timestamp: "2026-12-15T11:12:03.060Z"
           kubernetes:
@@ -1092,7 +1092,7 @@ tests:
       - insert_at: normalize
         type: log
         log_fields:
-          starforge.format: klog
+          starforge.format: "klog"
           message: "W1215 17:41:50.950920     12 reflector.go:200] failed to list *v1.Pod: connection refused"
     outputs:
       - extract_from: normalize
@@ -1110,7 +1110,7 @@ tests:
       - insert_at: normalize
         type: log
         log_fields:
-          starforge.format: klog
+          starforge.format: "klog"
           message: "F1215 17:41:50.950920       1 main.go:9] fatal: cannot start"
     outputs:
       - extract_from: normalize
@@ -1125,7 +1125,7 @@ tests:
       - insert_at: normalize
         type: log
         log_fields:
-          starforge.format: klog
+          starforge.format: "klog"
           message: "not a klog line"
     outputs:
       - extract_from: normalize
@@ -1157,7 +1157,7 @@ tests:
       - insert_at: normalize
         type: log
         log_fields:
-          starforge.format: klog
+          starforge.format: "klog"
           message: "I1215 12:12:03.058750       1 x.go:1] \"m\" kubernetes=\"evil\" message=\"evil\" level=\"evil\""
           kubernetes:
             pod_node_name: k8s-1
@@ -1248,7 +1248,7 @@ tests:
       - insert_at: normalize
         type: log
         log_fields:
-          starforge.format: klog
+          starforge.format: "klog"
           message: "E1215 17:41:50.950920       1 v2.go:168] \"Copying stderr failed\" err=\"next reader: use of closed connection\" logger=\"UnhandledError\""
     outputs:
       - extract_from: normalize
