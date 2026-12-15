@@ -18,7 +18,17 @@ transforms:
       .source = "docker"
       # The shared normalization (normalize.vrl) parses the line by its shape.
       ."starforge.format" = "docker"
-      .service = if exists(.container_name) && .container_name != null {
+      # `service` is the Compose identity, which stays the same when doco-cd
+      # replaces a container: `<project>/<service>`, or the name alone if both
+      # are equal (project `vector`, service `vector`). The suffix of an
+      # instance name (`doco-cd-app-3`) is not part of it. A container outside
+      # Compose gets its container name. `container_name`, `container_id` and
+      # the labels stay in the row.
+      c_project = string(.label."com.docker.compose.project") ?? ""
+      c_service = string(.label."com.docker.compose.service") ?? ""
+      .service = if c_project != "" && c_service != "" {
+        if c_project == c_service { c_service } else { c_project + "/" + c_service }
+      } else if exists(.container_name) && .container_name != null {
         to_string(.container_name) ?? "unknown"
       } else {
         "unknown"

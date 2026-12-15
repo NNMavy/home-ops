@@ -111,6 +111,17 @@ unchanged.
 line that starts with `{` and is not a JSON object, or a line that has the
 logfmt prefix and does not parse, gets `starforge.parse_status` = `malformed`.
 
+
+### Docker `service.name` (#1396)
+
+The agent sets `service` from the Compose labels
+`com.docker.compose.project` and `com.docker.compose.service`:
+`<project>/<service>`, or the service name alone if both are equal. A
+replaced container (`doco-cd-app-3`, then `doco-cd-app-4`) keeps one
+`service.name`: `doco-cd/app`. A container outside Compose, or with only one
+of the two labels, gets its container name. `container_name`, `container_id`
+and the labels stay in the row. The tests are in `docker/vector-tests.yaml`.
+
 ## Conflict rule
 
 An application field that has an infrastructure name moves to its OTel name.

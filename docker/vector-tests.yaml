@@ -1,0 +1,127 @@
+---
+# Tests for the `docker_fields` remap of the Vector agents of the Docker hosts
+# (issue #1396). The three agent configs have the same remap. Run from this
+# directory with a Vector binary of the same version as the image:
+#   for h in deflector:04 leia:06 holocron:06; do
+#     vector test ${h%%:*}/${h##*:}-vector/config/vector.yaml vector-tests.yaml
+#   done
+tests:
+  - name: doco-cd instances share one service
+    inputs:
+      - insert_at: docker_fields
+        type: log
+        log_fields:
+          container_name: doco-cd-app-3
+          container_id: aaa111
+          message: x
+          label:
+            com.docker.compose.project: doco-cd
+            com.docker.compose.service: app
+      - insert_at: docker_fields
+        type: log
+        log_fields:
+          container_name: doco-cd-app-4
+          container_id: bbb222
+          message: x
+          label:
+            com.docker.compose.project: doco-cd
+            com.docker.compose.service: app
+    outputs:
+      - extract_from: docker_fields
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.service, "doco-cd/app")
+              assert!(.container_name == "doco-cd-app-3" || .container_name == "doco-cd-app-4")
+              assert!(is_string(.container_id))
+              assert_eq!(.source, "docker")
+
+  - name: same service name in two projects does not collide
+    inputs:
+      - insert_at: docker_fields
+        type: log
+        log_fields:
+          container_name: a-web-1
+          message: x
+          label:
+            com.docker.compose.project: a
+            com.docker.compose.service: web
+      - insert_at: docker_fields
+        type: log
+        log_fields:
+          container_name: b-web-1
+          message: x
+          label:
+            com.docker.compose.project: b
+            com.docker.compose.service: web
+    outputs:
+      - extract_from: docker_fields
+        conditions:
+          - type: vrl
+            source: |
+              assert!(.service == "a/web" || .service == "b/web")
+
+  - name: project equal to service gives the plain name
+    inputs:
+      - insert_at: docker_fields
+        type: log
+        log_fields:
+          container_name: vector
+          message: x
+          label:
+            com.docker.compose.project: vector
+            com.docker.compose.service: vector
+    outputs:
+      - extract_from: docker_fields
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.service, "vector")
+              assert_eq!(.container_name, "vector")
+
+  - name: container outside Compose keeps the container name
+    inputs:
+      - insert_at: docker_fields
+        type: log
+        log_fields:
+          container_name: manual-run
+          container_id: ccc333
+          message: x
+          label:
+            org.opencontainers.image.title: x
+    outputs:
+      - extract_from: docker_fields
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.service, "manual-run")
+              assert_eq!(.container_id, "ccc333")
+
+  - name: container with no label and no name is unknown
+    inputs:
+      - insert_at: docker_fields
+        type: log
+        log_fields:
+          message: x
+    outputs:
+      - extract_from: docker_fields
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.service, "unknown")
+
+  - name: half of the Compose labels falls back to the container name
+    inputs:
+      - insert_at: docker_fields
+        type: log
+        log_fields:
+          container_name: odd
+          message: x
+          label:
+            com.docker.compose.project: p
+    outputs:
+      - extract_from: docker_fields
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.service, "odd")
