@@ -104,7 +104,7 @@ New data loss means rows that VictoriaLogs rejects for a reason that is not an o
 
 ## Capacity and Talos audit volume
 
-The Talos `auditd` service is the largest log source. It started to send rows on 15 December 2026 at about 16:13 UTC. It is the largest log source: 680,531 of 691,672 Talos service rows (98%) in the baseline window 18:32 to 18:48 UTC. The storage can fill before the 14-day retention is reached.
+The Talos `auditd` service is the largest log source. It started to send rows on 15 December 2026 at about 16:13 UTC. In the baseline window 18:32 to 18:48 UTC it sent 680,531 of 691,672 Talos service rows (98%). The storage can fill before the 14-day retention is reached.
 
 This section is a measurement and a runbook. The repository has no change that stops the volume. Do not drop audit rows, weaken the audit policy, change the retention or change the claim size to hide this volume. Each of these actions needs a decision from the owner.
 
