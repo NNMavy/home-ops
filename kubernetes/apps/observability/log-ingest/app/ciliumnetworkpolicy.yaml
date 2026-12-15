@@ -39,6 +39,19 @@ spec:
               protocol: UDP
             - port: "6000"
               protocol: TCP
+    # Talos logs from the cluster nodes. Cilium gives a cluster node the
+    # identity `host` (the node of the pod) or `remote-node` (the other
+    # nodes), and a CIDR rule does not match these identities. Without this
+    # rule only the node that runs the pod can send its logs.
+    - fromEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "6050"
+              protocol: TCP
+            - port: "6051"
+              protocol: TCP
     # Prometheus scrape (ServiceMonitor) of Vector's exporter.
     - fromEndpoints:
         - matchLabels:
