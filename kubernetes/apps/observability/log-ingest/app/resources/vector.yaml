@@ -214,13 +214,31 @@ transforms:
         .service = "unknown"
       }
 
-  # Agent events: add `unknown` for a missing label. Nothing else changes.
+  # Agent events: add `unknown` for a missing label. Add `level` to a journal
+  # entry that has no severity field. Nothing else changes.
   agents:
     type: remap
     inputs: [agents_in]
     source: |
       # The original copy is the entry as the agent sent it.
       ."log.record.original" = encode_json(.)
+      # Journal entries (leia, deflector and the HAOS add-on) have only the
+      # transport priority `PRIORITY` (0-7). An application severity field has
+      # priority over it: if one exists, `level` is not set. A missing or
+      # invalid `PRIORITY` sets nothing. It does not mean `info`. The
+      # shared normalization maps `level` to `severity_number`.
+      if .source == "journald" && is_null(.level) && is_null(.severity) && is_null(.lvl) && is_null(."log.level") && is_null(.log.level) {
+        prio = .PRIORITY
+        if is_string(prio) {
+          prio = if match(string(prio) ?? "", r'^\s*[0-7]\s*$') { to_int(strip_whitespace(string(prio) ?? "")) ?? null } else { null }
+        } else if !is_integer(prio) {
+          prio = null
+        }
+        levels = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
+        if !is_null(prio) {
+          .level = get(levels, [prio]) ?? null
+        }
+      }
       if !exists(.host) || .host == null || .host == "" {
         .host = "unknown"
       }
