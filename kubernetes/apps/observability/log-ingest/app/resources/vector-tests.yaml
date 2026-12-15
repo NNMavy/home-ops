@@ -136,7 +136,7 @@ tests:
       - insert_at: syslog
         type: log
         log_fields:
-          peer_ip: 172.16.1.254
+          peer_ip: 172.16.50.254
           message: '<14>Dec 15 10:00:00 UDMPro CEF:0|Ubiquiti|UniFi Network|9.0.114|544|Admin Accessed UniFi Network|1|UNIFIcategory=System UNIFIsubCategory=Admin UNIFIhost=UDMPro src=172.16.1.20 msg=Admin accessed UniFi Network'
     outputs:
       - extract_from: syslog
@@ -159,6 +159,41 @@ tests:
 
   # The sender IP decides, not the payload: the same CEF line from a sender
   # that is not in `unifi_senders` stays a plain syslog row.
+  # The line shape that the gateway sends (seen in VictoriaLogs): no <PRI>.
+  - name: unifi cef line with no priority from the gateway
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: 'Dec 15 10:09:32 unifigw CEF:0|Ubiquiti|UniFi Network|11.0.104|543|Policy-Based Routing Stopped|2|UNIFIcategory=Security UNIFIhost=unifigw UNIFInetworkName=Proton-VLAN'
+    outputs:
+      - extract_from: syslog
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "Dec 15 10:09:32 unifigw CEF:0|Ubiquiti|UniFi Network|11.0.104|543|Policy-Based Routing Stopped|2|UNIFIcategory=Security UNIFIhost=unifigw UNIFInetworkName=Proton-VLAN")
+              assert_eq!(.source, "unifi-cef")
+              assert_eq!(.host, "unifi")
+              assert_eq!(.service, "UniFi Network")
+              assert_eq!(.cef_name, "Policy-Based Routing Stopped")
+              assert_eq!(.cef_ext_UNIFIcategory, "Security")
+
+  - name: the gateway address of the default network is not a trusted cef sender
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.254
+          message: 'Dec 15 10:09:32 unifigw CEF:0|Ubiquiti|UniFi Network|11.0.104|543|Policy-Based Routing Stopped|2|UNIFIcategory=Security UNIFIhost=unifigw UNIFInetworkName=Proton-VLAN'
+    outputs:
+      - extract_from: syslog
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.source, "syslog")
+              assert!(!exists(.cef_vendor))
+
   - name: cef line from a sender that is not unifi stays syslog
     inputs:
       - insert_at: syslog
@@ -199,7 +234,7 @@ tests:
       - insert_at: syslog
         type: log
         log_fields:
-          peer_ip: 172.16.1.254
+          peer_ip: 172.16.50.254
           message: 'just some text'
     outputs:
       - extract_from: syslog

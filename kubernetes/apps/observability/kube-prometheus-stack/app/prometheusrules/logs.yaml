@@ -19,7 +19,7 @@ spec:
               LogSourceSilent alerts are muted. Check the log-ingest pod in `observability`, then
               the Service 172.16.50.104 and the Cilium policy.
           expr: |
-            (sum(up{job="log-ingest-metrics"}) or vector(0)) == 0
+            (sum(up{job="log-ingest"}) or vector(0)) == 0
           for: 10m
           labels:
             severity: warning
@@ -31,7 +31,7 @@ spec:
               `talosctl -n 172.16.50.11 logs machined` and check that the node still has
               `machine.logging` set. Then check the log-ingest pod and the Service 172.16.50.104.
           expr: |
-            (sum(increase(log_ingest_events_total{host="k8s-0"}[30m])) == 0 or absent(log_ingest_events_total{host="k8s-0"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+            (sum(increase(log_ingest_events_total{host="k8s-0"}[30m])) == 0 or absent(log_ingest_events_total{host="k8s-0"})) and on() (sum(up{job="log-ingest"}) > 0)
           for: 30m
           labels:
             host: k8s-0
@@ -44,7 +44,7 @@ spec:
               `talosctl -n 172.16.50.12 logs machined` and check that the node still has
               `machine.logging` set. Then check the log-ingest pod and the Service 172.16.50.104.
           expr: |
-            (sum(increase(log_ingest_events_total{host="k8s-1"}[30m])) == 0 or absent(log_ingest_events_total{host="k8s-1"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+            (sum(increase(log_ingest_events_total{host="k8s-1"}[30m])) == 0 or absent(log_ingest_events_total{host="k8s-1"})) and on() (sum(up{job="log-ingest"}) > 0)
           for: 30m
           labels:
             host: k8s-1
@@ -57,7 +57,7 @@ spec:
               `talosctl -n 172.16.50.13 logs machined` and check that the node still has
               `machine.logging` set. Then check the log-ingest pod and the Service 172.16.50.104.
           expr: |
-            (sum(increase(log_ingest_events_total{host="k8s-2"}[30m])) == 0 or absent(log_ingest_events_total{host="k8s-2"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+            (sum(increase(log_ingest_events_total{host="k8s-2"}[30m])) == 0 or absent(log_ingest_events_total{host="k8s-2"})) and on() (sum(up{job="log-ingest"}) > 0)
           for: 30m
           labels:
             host: k8s-2
@@ -66,11 +66,11 @@ spec:
           annotations:
             summary: Host unifi sent no logs for 30 minutes
             description: >-
-              Transport: UniFi CEF syslog from the gateway 172.16.1.254 over UDP 514. First
+              Transport: UniFi CEF syslog from the gateway (sender address 172.16.50.254) over UDP 514. First
               check: in UniFi, check that the activity log export still points at
               172.16.50.104:514. Then check that the gateway can reach the Service.
           expr: |
-            (sum(increase(log_ingest_events_total{host="unifi"}[30m])) == 0 or absent(log_ingest_events_total{host="unifi"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+            (sum(increase(log_ingest_events_total{host="unifi"}[30m])) == 0 or absent(log_ingest_events_total{host="unifi"})) and on() (sum(up{job="log-ingest"}) > 0)
           for: 30m
           labels:
             host: unifi
@@ -83,7 +83,7 @@ spec:
               syslog driver. First check: on leia, run `docker ps` and `docker logs` for the
               Vector agent. Look for connection errors to 172.16.50.104:6000.
           expr: |
-            (sum(increase(log_ingest_events_total{host="leia"}[30m])) == 0 or absent(log_ingest_events_total{host="leia"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+            (sum(increase(log_ingest_events_total{host="leia"}[30m])) == 0 or absent(log_ingest_events_total{host="leia"})) and on() (sum(up{job="log-ingest"}) > 0)
           for: 30m
           labels:
             host: leia
@@ -96,7 +96,7 @@ spec:
               Docker syslog driver. First check: on deflector, run `docker ps` and `docker logs`
               for the Vector agent. Look for connection errors to 172.16.50.104:6000.
           expr: |
-            (sum(increase(log_ingest_events_total{host="deflector"}[30m])) == 0 or absent(log_ingest_events_total{host="deflector"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+            (sum(increase(log_ingest_events_total{host="deflector"}[30m])) == 0 or absent(log_ingest_events_total{host="deflector"})) and on() (sum(up{job="log-ingest"}) > 0)
           for: 30m
           labels:
             host: deflector
@@ -109,7 +109,7 @@ spec:
               check: on holocron, run `docker ps` and check that the containers still use the
               syslog log driver. Check that UDP 514 to 172.16.50.104 is open.
           expr: |
-            (sum(increase(log_ingest_events_total{host="holocron"}[30m])) == 0 or absent(log_ingest_events_total{host="holocron"})) and on() (sum(up{job="log-ingest-metrics"}) > 0)
+            (sum(increase(log_ingest_events_total{host="holocron"}[30m])) == 0 or absent(log_ingest_events_total{host="holocron"})) and on() (sum(up{job="log-ingest"}) > 0)
           for: 30m
           labels:
             host: holocron
