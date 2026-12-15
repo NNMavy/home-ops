@@ -347,3 +347,102 @@ tests:
               assert!(!exists(."starforge.format"))
               assert!(!exists(."klog.message"))
               assert_eq!(.severity_number, 0)
+
+  # Parser outcome and field coverage metrics (#1395). Each metric has its own
+  # output, because an `extract_from` condition passes if one event matches.
+  - name: metric pod row with a JSON line
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"event":"/health/live/","level":"info","status":"200"}'
+          stream: stdout
+          kubernetes:
+            container_name: server
+            pod_name: authentik-server-f97ffb558-dnpzv
+            pod_namespace: security
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "kubernetes", "format": "none", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "kubernetes", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "true"} && .counter.value == 1.0
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && !exists(.m_has_host) && !exists(.m_has_service) && !exists(.m_has_event_time) && !exists(.m_has_severity) && .severity_number == 9
+
+  - name: metric pod row with plain text and no severity is ok
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'listening on :8080'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-abc
+            pod_namespace: default
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "kubernetes", "format": "none", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "kubernetes", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "false"} && .counter.value == 1.0
+
+  - name: metric pod row with broken JSON is malformed and kept
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"level": broken'
+          stream: stderr
+          kubernetes:
+            container_name: app
+            pod_name: app-abc
+            pod_namespace: default
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "kubernetes", "format": "none", "status": "malformed"} && .counter.value == 1.0
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              .message == "{\"level\": broken" && ."starforge.parse_status" == "malformed"
+
+  - name: metric labels do not carry pod names or messages
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'secret-looking text 203.0.113.9'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: unique-pod-name-12345
+            pod_namespace: default
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              keys = keys!(.tags)
+              length(keys) == 3 && !contains(encode_json(.tags), "unique-pod") && !contains(encode_json(.tags), "203.0.113.9")
