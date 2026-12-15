@@ -1050,3 +1050,277 @@ tests:
               assert_eq!(.client.address, "9.9.9.9")
               assert_eq!(.user_agent.original, "old")
               assert!(!exists(."http.response.status_code"))
+
+  # --- b3. Kubernetes severity and klog (#1394) -------------------------------
+  - name: klog structured line gets severity, source file and key-value fields
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: klog
+          message: "I1215 12:12:03.058750       1 httplog.go:132] \"HTTP\" verb=\"GET\" URI=\"/apis/x?a=b\" latency=\"4.167005ms\" userAgent=\"kube-controller-manager/v1.37.3 (linux/amd64)\" resp=200"
+          timestamp: "2026-12-15T11:12:03.060Z"
+          kubernetes:
+            container_name: prometheus-adapter
+            pod_name: prometheus-adapter-1
+            pod_namespace: observability
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "I")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."log.origin.file.name", "httplog.go")
+              assert_eq!(."log.origin.file.line", 132)
+              assert_eq!(."klog.thread_id", 1)
+              assert_eq!(."klog.message", "HTTP")
+              assert_eq!(."klog.kv.verb", "GET")
+              assert_eq!(."klog.kv.URI", "/apis/x?a=b")
+              assert_eq!(."klog.kv.latency", "4.167005ms")
+              assert_eq!(."klog.kv.userAgent", "kube-controller-manager/v1.37.3 (linux/amd64)")
+              assert_eq!(."klog.kv.resp", "200")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(starts_with(string!(.message), "I1215 12:12:03.058750"))
+              assert_eq!(.timestamp, "2026-12-15T11:12:03.060Z")
+              assert_eq!(.kubernetes.pod_name, "prometheus-adapter-1")
+              assert_eq!(."k8s.node.name", "k8s-2")
+
+  - name: klog warning without quotes keeps the whole text
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: klog
+          message: "W1215 17:41:50.950920     12 reflector.go:200] failed to list *v1.Pod: connection refused"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(."klog.thread_id", 12)
+              assert_eq!(."klog.message", "failed to list *v1.Pod: connection refused")
+              assert!(!exists(."klog.kv.err"))
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: klog fatal line
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: klog
+          message: "F1215 17:41:50.950920       1 main.go:9] fatal: cannot start"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 21)
+              assert_eq!(."klog.message", "fatal: cannot start")
+
+  - name: klog format with a line that has no klog header is malformed and kept
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: klog
+          message: "not a klog line"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "not a klog line")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."klog.message"))
+
+  - name: a klog-looking line without the klog format is not parsed
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "E1215 17:41:50.950920       1 v2.go:168] \"x\" a=\"b\""
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."klog.message"))
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: klog key-value names do not replace a pipeline field
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: klog
+          message: "I1215 12:12:03.058750       1 x.go:1] \"m\" kubernetes=\"evil\" message=\"evil\" level=\"evil\""
+          kubernetes:
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert!(starts_with(string!(.message), "I1215"))
+              assert_eq!(."klog.kv.kubernetes", "evil")
+              assert_eq!(."klog.kv.message", "evil")
+              assert_eq!(.severity_number, 9)
+
+  - name: 1Password Connect level 2 and 3 values
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: "2"
+          message: "x"
+          kubernetes:
+            container_image: ghcr.io/1password/connect-sync:1.8.4
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "2")
+              assert_eq!(.level, "2")
+
+  - name: 1Password Connect level 3 is info, not syslog error
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: 3
+          message: "x"
+          kubernetes:
+            container_image: ghcr.io/1password/connect-api:1.8.4
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+
+  - name: 1Password Connect unknown level is not recognized
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: 7
+          message: "x"
+          kubernetes:
+            container_image: ghcr.io/1password/connect-api:1.8.4
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.severity_text, 7)
+
+  - name: the same number in another pod keeps the pino map
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: 30
+          message: "x"
+          kubernetes:
+            container_image: ghcr.io/renovatebot/renovate:42
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+
+  - name: klog error line with a logger key
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: klog
+          message: "E1215 17:41:50.950920       1 v2.go:168] \"Copying stderr failed\" err=\"next reader: use of closed connection\" logger=\"UnhandledError\""
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "E")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(."klog.message", "Copying stderr failed")
+              assert_eq!(."klog.kv.err", "next reader: use of closed connection")
+              assert_eq!(."klog.kv.logger", "UnhandledError")
+              assert_eq!(."log.origin.file.name", "v2.go")
+              assert_eq!(."log.origin.file.line", 168)
+
+  - name: 1Password Connect level 1 (number) is error
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: 1
+          message: "x"
+          kubernetes:
+            container_image: ghcr.io/1password/connect-api:1.8.4
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, 1)
+              assert_eq!(.level, 1)
+
+  - name: text level ERROR (upper case) is error
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: ERROR
+          message: "x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+
+  - name: text level warning is warn
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: warning
+          message: "x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+
+  - name: text level INFO (upper case) is info
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: INFO
+          message: "x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)

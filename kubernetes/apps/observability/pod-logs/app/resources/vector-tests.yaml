@@ -130,7 +130,10 @@ tests:
               assert_eq!(."host.name", "k8s-0")
               assert_eq!(."service.name", "kube-proxy")
               assert_eq!(."starforge.source", "kubernetes")
-              assert_eq!(.severity_number, 0)
+              # klog line (#1394): E is error. The text stays in message.
+              assert_eq!(.severity_text, "E")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(."klog.message", "failed to list *v1.Pod: connection refused")
               assert!(!exists(.parse_error))
               assert_eq!(."starforge.parse_status", "ok")
               orig = parse_json!(string!(."log.record.original"))
@@ -269,3 +272,78 @@ tests:
               assert_eq!(.stream, "app-stream")
               assert_eq!(."log.iostream", "stderr")
               assert!(!exists(."app.message"))
+
+  - name: klog line from a pod gets the klog format and the parsed fields (#1394)
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'I1215 18:41:50.761589       1 httplog.go:132] "HTTP" verb="LIST" URI="/apis/external.metrics.k8s.io/v1beta1" latency="4.167005ms" srcIP="172.16.50.13:44298" resp=200'
+          stream: stderr
+          kubernetes:
+            container_name: prometheus-adapter
+            container_image: registry.k8s.io/prometheus-adapter/prometheus-adapter:v0.12.0
+            pod_name: prometheus-adapter-5dfbd5844b-zdt8n
+            pod_namespace: observability
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "I")
+              assert_eq!(."klog.message", "HTTP")
+              assert_eq!(."klog.kv.resp", "200")
+              assert_eq!(."log.origin.file.name", "httplog.go")
+              assert_eq!(."log.origin.file.line", 132)
+              assert!(starts_with(string!(.message), "I1215 18:41:50.761589"))
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(.kubernetes.pod_namespace, "observability")
+              assert_eq!(.kubernetes.container_name, "prometheus-adapter")
+              assert_eq!(."service.name", "prometheus-adapter")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: 1Password Connect JSON row gets severity from its number (#1394)
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"log_message":"(I) GET /health","timestamp":"2026-12-15T18:42:32.759274921+01:00","level":3,"scope":{"request_id":"f20d3cd4"}}'
+          stream: stdout
+          kubernetes:
+            container_name: connect-sync
+            container_image: ghcr.io/1password/connect-sync:1.8.4
+            pod_name: onepassword-connect-5d856688b8-bk495
+            pod_namespace: external-secrets
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, 3)
+              assert_eq!(.severity_text, 3)
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.log_message, "(I) GET /health")
+
+  - name: text line that is not klog gets no klog format (#1394)
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T17:41:50.875Z level=INFO msg="exec finished" exit_code=0'
+          stream: stderr
+          kubernetes:
+            container_name: k8s-plugin
+            pod_name: forgejo-runner-1
+            pod_namespace: dev
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(."starforge.format"))
+              assert!(!exists(."klog.message"))
+              assert_eq!(.severity_number, 0)

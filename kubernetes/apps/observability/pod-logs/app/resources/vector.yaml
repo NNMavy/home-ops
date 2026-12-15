@@ -104,6 +104,13 @@ transforms:
       }
 
       ."starforge.source" = "kubernetes"
+
+      # A klog line (Kubernetes components and their sidecars) has the header
+      # `Lmmdd hh:mm:ss.uuuuuu threadid file:line] `. Mark it for the shared
+      # VRL, which parses it. The shared VRL runs for this format only.
+      if is_string(.message) && match(string!(.message), r'^[IWEF]\d{4} \d\d:\d\d:\d\d\.\d+\s+\d+ [^\s:\]]+:\d+\] ') {
+        ."starforge.format" = "klog"
+      }
       if !exists(.service) {
         .service = .kubernetes.container_name
       }
