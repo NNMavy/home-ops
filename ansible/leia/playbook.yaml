@@ -52,6 +52,38 @@
             executable: /bin/bash
             creates: /usr/bin/docker
 
+    - name: timesyncd
+      tags:
+        - timesyncd
+      block:
+        # leia is an NTP client only: sync from deflector's chrony (172.16.20.9).
+        # Empty FallbackNTP= disables Ubuntu's public fallback pool.
+        - name: timesyncd | Create drop-in directory
+          ansible.builtin.file:
+            path: /etc/systemd/timesyncd.conf.d
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: timesyncd | Configure deflector as NTP server
+          ansible.builtin.copy:
+            dest: /etc/systemd/timesyncd.conf.d/10-deflector.conf
+            content: |
+              [Time]
+              NTP=172.16.20.9
+              FallbackNTP=
+            owner: root
+            group: root
+            mode: "0644"
+          notify: Restart systemd-timesyncd
+
+        - name: timesyncd | Enable and start systemd-timesyncd
+          ansible.builtin.service:
+            name: systemd-timesyncd.service
+            enabled: true
+            state: started
+
     - name: docker
       tags:
         - docker
@@ -156,4 +188,9 @@
     - name: Restart ssh.socket
       ansible.builtin.service:
         name: ssh.socket
+        state: restarted
+
+    - name: Restart systemd-timesyncd
+      ansible.builtin.service:
+        name: systemd-timesyncd.service
         state: restarted
