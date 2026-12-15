@@ -805,14 +805,14 @@ tests:
               assert_eq!(.severity_text, 50)
 
   # --- ANSI colored text header (pod severity 2/4) ---------------------------
-  # `\u001b` is the ESC byte. The original message keeps every ANSI sequence.
+  # ESC bytes need double quotes with \u001b, so those lines disable quoted-strings.
 
   - name: ansi broker ERROR gets severity 17 and the message keeps the ANSI bytes
     inputs:
       - insert_at: pod
         type: log
         log_fields:
-          message: "\u001b[2m2026-12-15T18:40:01.621284Z\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m insert failed \u001b[3mnode\u001b[0m\u001b[2m=\u001b[0mk8s-0"
+          message: "\u001b[2m2026-12-15T18:40:01.621284Z\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m insert failed \u001b[3mnode\u001b[0m\u001b[2m=\u001b[0mk8s-0"  # yamllint disable-line rule:quoted-strings
           stream: stdout
           kubernetes:
             container_name: broker
@@ -839,7 +839,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "\u001b[2m2026-12-15T18:40:02.100000Z\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m Inserted 0 new events"
+          message: "\u001b[2m2026-12-15T18:40:02.100000Z\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m Inserted 0 new events"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: broker
             pod_name: kguardian-broker-1
@@ -848,7 +848,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "\u001b[2m2026-12-15T18:40:03.100000Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m slow"
+          message: "\u001b[2m2026-12-15T18:40:03.100000Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m slow"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: broker
             pod_name: kguardian-broker-1
@@ -857,7 +857,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "\u001b[2m2026-12-15T18:40:04.100000Z\u001b[0m \u001b[34mDEBUG\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m detail"
+          message: "\u001b[2m2026-12-15T18:40:04.100000Z\u001b[0m \u001b[34mDEBUG\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m detail"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: broker
             pod_name: kguardian-broker-1
@@ -889,7 +889,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "\u001b[2m2026-12-15T18:40:05.100000Z\u001b[0m \u001b[35mLOUD\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m x"
+          message: "\u001b[2m2026-12-15T18:40:05.100000Z\u001b[0m \u001b[35mLOUD\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m x"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: broker
             pod_name: kguardian-broker-1
@@ -909,7 +909,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "\u001b[2m2026-12-15T18:40:06.100000Z\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m ERROR level=error FATAL in text"
+          message: "\u001b[2m2026-12-15T18:40:06.100000Z\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m ERROR level=error FATAL in text"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: broker
             pod_name: kguardian-broker-1
@@ -918,7 +918,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "\u001b[2m2026-12-15T18:40:07.100000Z\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m ERROR in text and no header level"
+          message: "\u001b[2m2026-12-15T18:40:07.100000Z\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m ERROR in text and no header level"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: broker
             pod_name: kguardian-broker-1
@@ -945,7 +945,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "\u001b[31mERROR\u001b[0m something failed"
+          message: "\u001b[31mERROR\u001b[0m something failed"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: app
             pod_name: app-1
@@ -965,7 +965,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "2026-12-15T18:40:08Z ERROR plain text without color"
+          message: "2026-12-15T18:40:08Z ERROR plain text without color"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: app
             pod_name: app-1
@@ -984,7 +984,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "{\"level\":\"warn\",\"msg\":\"\\u001b[31mERROR\\u001b[0m\"}"
+          message: "{\"level\":\"warn\",\"msg\":\"\\u001b[31mERROR\\u001b[0m\"}"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: app
             pod_name: app-1
@@ -993,7 +993,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "E1215 18:40:09.000000       1 reflector.go:1] \u001b[2m2026-12-15T18:40:09Z\u001b[0m \u001b[32m INFO\u001b[0m x"
+          message: "E1215 18:40:09.000000       1 reflector.go:1] \u001b[2m2026-12-15T18:40:09Z\u001b[0m \u001b[32m INFO\u001b[0m x"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: app
             pod_name: app-1
@@ -1002,7 +1002,7 @@ tests:
       - insert_at: pod
         type: log
         log_fields:
-          message: "time=2026-12-15T18:40:10Z level=ERROR msg=x"
+          message: "time=2026-12-15T18:40:10Z level=ERROR msg=x"  # yamllint disable-line rule:quoted-strings
           kubernetes:
             container_name: app
             pod_name: app-1
