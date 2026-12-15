@@ -27,3 +27,21 @@ spec:
   instanceSelector:
     matchLabels:
       dashboards: grafana
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanadashboard_v1beta1.json
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: unifi-firewall-logs
+spec:
+  allowCrossNamespaceImport: true
+  configMapRef:
+    key: unifi-firewall-logs.json
+    name: logs-dashboards
+  datasources:
+    - datasourceName: victoria-logs
+      inputName: DS_VICTORIA_LOGS
+  folderRef: logs
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana

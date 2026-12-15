@@ -180,7 +180,7 @@
       "id": 2,
       "type": "timeseries",
       "title": "Rows by host",
-      "description": "Number of log rows from each host or device. Follows the Host, Service and Search filters.",
+      "description": "Number of log rows from each host or device, without the UniFi firewall rows. Follows the Host, Service and Search filters. The UniFi firewall rows are in the dashboard UniFi firewall logs.",
       "gridPos": {
         "x": 0,
         "y": 1,
@@ -198,7 +198,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "-kubernetes.pod_namespace:* host.name:~`^(${host:regex})$` service.name:~`^(${service:regex})$` _msg:~`(?i)$search` | copy host.name as host | stats by (host) count() n",
+          "expr": "-kubernetes.pod_namespace:* -(starforge.format:\"unifi-firewall\" OR ((host.name:unifi OR host:unifi) _msg:~`^<[0-9]{1,3}>[A-Z][a-z]{2} +[0-9]+ [0-9:]{8} [^ ]+ [^ ]+ \\[[^\\] ]+-[A-Z]-[0-9]+\\] `)) host.name:~`^(${host:regex})$` service.name:~`^(${service:regex})$` _msg:~`(?i)$search` | copy host.name as host | stats by (host) count() n",
           "refId": "A",
           "queryType": "statsRange"
         }
@@ -238,7 +238,7 @@
       "id": 3,
       "type": "logs",
       "title": "Host and device logs",
-      "description": "The newest 1000 rows from hosts and devices (all rows that are not pod logs). Each line starts with host and service. Expand a line to see all fields.",
+      "description": "The newest 1000 rows from hosts and devices (all rows that are not pod logs and not UniFi firewall rows). Each line starts with host and service. Expand a line to see all fields. The UniFi firewall rows are in the dashboard UniFi firewall logs.",
       "gridPos": {
         "x": 0,
         "y": 8,
@@ -255,7 +255,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "${DS_VICTORIA_LOGS}"
           },
-          "expr": "-kubernetes.pod_namespace:* host.name:~`^(${host:regex})$` service.name:~`^(${service:regex})$` _msg:~`(?i)$search` | format \"[<host.name>/<service.name>] <_msg>\" as _msg | sort by (_time desc) | limit 1000",
+          "expr": "-kubernetes.pod_namespace:* -(starforge.format:\"unifi-firewall\" OR ((host.name:unifi OR host:unifi) _msg:~`^<[0-9]{1,3}>[A-Z][a-z]{2} +[0-9]+ [0-9:]{8} [^ ]+ [^ ]+ \\[[^\\] ]+-[A-Z]-[0-9]+\\] `)) host.name:~`^(${host:regex})$` service.name:~`^(${service:regex})$` _msg:~`(?i)$search` | format \"[<host.name>/<service.name>] <_msg>\" as _msg | sort by (_time desc) | limit 1000",
           "refId": "A",
           "queryType": "instant"
         }

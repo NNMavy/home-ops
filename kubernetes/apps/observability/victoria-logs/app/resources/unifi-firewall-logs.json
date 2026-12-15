@@ -1,0 +1,147 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_VICTORIA_LOGS",
+      "label": "VictoriaLogs",
+      "description": "",
+      "type": "datasource",
+      "pluginId": "victoriametrics-logs-datasource",
+      "pluginName": "VictoriaLogs"
+    }
+  ],
+  "uid": "unifi-firewall-logs",
+  "title": "UniFi firewall logs",
+  "tags": [
+    "logs",
+    "unifi"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "editable": true,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "graphTooltip": 1,
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "templating": {
+    "list": [
+      {
+        "type": "textbox",
+        "name": "search",
+        "label": "Search (regex, no case)",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Firewall rows by rule",
+      "description": "Number of UniFi gateway firewall rows for each rule. Rows from before the firewall parser was live have no rule field and show as (not parsed). Follows the Search filter.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "maxDataPoints": 60,
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "(starforge.format:\"unifi-firewall\" OR ((host.name:unifi OR host:unifi) _msg:~`^<[0-9]{1,3}>[A-Z][a-z]{2} +[0-9]+ [0-9:]{8} [^ ]+ [^ ]+ \\[[^\\] ]+-[A-Z]-[0-9]+\\] `)) _msg:~`(?i)$search` | copy starforge.firewall.rule_description as rule | format if (rule:\"\") \"<starforge.firewall.rule>\" as rule | format if (rule:\"\") \"(not parsed)\" as rule | stats by (rule) count() n",
+          "refId": "A",
+          "queryType": "statsRange"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "none",
+          "displayName": "${__field.labels.rule}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ],
+          "sortBy": "Total",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "logs",
+      "title": "UniFi firewall logs",
+      "description": "The newest 1000 UniFi gateway firewall rows. A parsed row shows action, rule, source, destination, protocol and interfaces; an older row shows the raw line. Expand a line to see all fields. Follows the Search filter.",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 16
+      },
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${DS_VICTORIA_LOGS}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${DS_VICTORIA_LOGS}"
+          },
+          "expr": "(starforge.format:\"unifi-firewall\" OR ((host.name:unifi OR host:unifi) _msg:~`^<[0-9]{1,3}>[A-Z][a-z]{2} +[0-9]+ [0-9:]{8} [^ ]+ [^ ]+ \\[[^\\] ]+-[A-Z]-[0-9]+\\] `)) _msg:~`(?i)$search` | format if (starforge.format:\"unifi-firewall\" -destination.port:\"\") \"<action> [<starforge.firewall.rule_description>] <source.address>:<source.port> -> <destination.address>:<destination.port> <network.transport> in=<starforge.in_interface> out=<starforge.out_interface>\" as _msg | format if (starforge.format:\"unifi-firewall\" destination.port:\"\") \"<action> [<starforge.firewall.rule_description>] <source.address> -> <destination.address> <network.transport> in=<starforge.in_interface> out=<starforge.out_interface>\" as _msg | format if (starforge.format:\"unifi-firewall\" -destination.port:\"\" source.address:~\":\") \"<action> [<starforge.firewall.rule_description>] [<source.address>]:<source.port> -> [<destination.address>]:<destination.port> <network.transport> in=<starforge.in_interface> out=<starforge.out_interface>\" as _msg | sort by (_time desc) | limit 1000",
+          "refId": "A",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": false
+      }
+    }
+  ]
+}

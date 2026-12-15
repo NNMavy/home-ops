@@ -12,5 +12,6 @@ configMapGenerator:
   - name: logs-dashboards
     files:
       - ./resources/logs.json
+      - ./resources/unifi-firewall-logs.json
 generatorOptions:
   disableNameSuffixHash: true
