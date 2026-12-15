@@ -143,8 +143,10 @@ transforms:
       }
 
   # Syslog (RFC 5424 and RFC 3164) and UniFi CEF. `message` stays the full
-  # original line. The remap adds fields only. A line that does not parse
-  # keeps `host` (from the sender IP), `source` and `service: unknown`.
+  # original line. The remap adds fields only. A line that parse_syslog
+  # rejects goes through the fallback (#1389): the priority and the UniFi
+  # device header are read separately. A line that matches neither keeps
+  # `host` (from the sender IP), `source` and `service: unknown`.
   syslog:
     type: remap
     inputs: [syslog_tcp_in, syslog_udp_in]
@@ -168,12 +170,47 @@ transforms:
         if parsed.facility != null { .syslog_facility = to_string(parsed.facility) }
         if parsed.procid != null { .syslog_procid = to_string(parsed.procid) }
         if parsed.message != null { .syslog_msg = to_string(parsed.message) }
+      } else {
+        # Fallback for a line that parse_syslog rejects (#1389). The UniFi Flex
+        # Mini switches send `<pri>name mac,MODEL-version: TAG: text` with no
+        # time. Step 1 and step 2 are independent. Each adds fields only.
+        # Step 1: the priority. Valid values are 0-191.
+        pm, perr = parse_regex(raw, r'^<(?P<pri>\d{1,3})>')
+        if perr == null {
+          pri = to_int(pm.pri) ?? -1
+          if pri >= 0 && pri <= 191 {
+            .syslog_priority = pri
+            lvl, lerr = to_syslog_level(mod(pri, 8))
+            if lerr == null { .level = lvl }
+            fac, ferr = to_syslog_facility(to_int(floor(pri / 8)))
+            if ferr == null { .syslog_facility = fac }
+          }
+        }
+        # Step 2: the UniFi device header, only at the start of the line. The
+        # name is the value that the sender gives. It is not proof of the
+        # device identity, so it goes to `syslog_hostname` only, not to `host`.
+        dm, derr = parse_regex(raw, r'^(?s)(?:<\d{1,3}>)?(?P<name>[^\s:\[\]]{1,63}) (?P<mac>[0-9A-Fa-f]{12}),(?P<model>[A-Za-z0-9_]{1,32})-(?P<fw>\d[0-9.+]{0,31}): (?:(?P<tag>[A-Za-z0-9_-]{1,32}): )?(?P<msg>.*)$')
+        if derr == null {
+          .syslog_hostname = dm.name
+          ."starforge.device.mac" = dm.mac
+          ."starforge.device.model" = dm.model
+          ."starforge.device.firmware" = dm.fw
+          if dm.tag != null { .service = dm.tag }
+          .syslog_msg = strip_whitespace(string(dm.msg) ?? "")
+        }
       }
+      # No syslog path sets the event time. The row time is the receipt time.
+      ."starforge.time_source" = "receipt"
 
       if host == null {
         ips = {
           "172.16.20.2": "holocron",
           "172.16.50.254": "unifi",
+          # UniFi Flex Mini switches (#1389). Their lines have no time, so
+          # parse_syslog gives no host name. The sender IP gives the host.
+          "172.16.1.11": "ntpsw01",
+          "172.16.1.16": "mediasw01",
+          "172.16.1.202": "officesw01",
         }
         host = get(ips, [ip]) ?? null
         if host == null {
