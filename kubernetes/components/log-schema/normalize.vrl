@@ -15,7 +15,8 @@
 #   - Each target is set only if it is absent. Exception: `host.name` and
 #     `k8s.node.name` of a pod event always come from the node name.
 #
-# Order: a original copy, b identity fields, b2 Docker lines, c severity, d receipt time and
+# Order: a original copy, b identity fields, b2 Docker lines, b3 klog and
+# Connect severity, c severity, d receipt time and
 # parse status, e format parsers.
 
 # --- a. Original copy ---------------------------------------------------------
@@ -138,6 +139,88 @@ if b_fmt == "docker" {
     ."log.origin.file.line" = to_int(d_lines) ?? d_lines
   }
   if is_null(."starforge.parse_status") { ."starforge.parse_status" = d_status }
+}
+
+# --- b3. Kubernetes severity and klog (#1394) --------------------------------
+# This block runs before section c. It sets the severity of two pod log
+# formats that section c cannot read.
+#
+# 1Password Connect (`connect-api`, `connect-sync`). The JSON line has the
+# number `level`: 1 error, 2 warning, 3 info. The same lines start with
+# `(E)`, `(W)` or `(I)`. A pino or syslog map gives a wrong result for these
+# numbers (3 is `err` in syslog). The block reads the number only if the
+# container image is a 1Password Connect image. The value of `level` stays.
+# Other numbers (for example 4 or 5) are not recognized: severity_number 0.
+c_img = .kubernetes.container_image
+if is_string(c_img) && starts_with(string(c_img) ?? "", "ghcr.io/1password/connect-") && !exists(.severity_text) && !exists(.severity_number) {
+  c_lvl = .level
+  c_n = -1
+  if is_integer(c_lvl) {
+    c_n = int(c_lvl) ?? -1
+  } else if is_string(c_lvl) && match(string(c_lvl) ?? "", r'^\d+$') {
+    c_n = to_int(string(c_lvl) ?? "") ?? -1
+  }
+  if c_n >= 0 {
+    .severity_text = c_lvl
+    .severity_number = if c_n == 1 {
+      17
+    } else if c_n == 2 {
+      13
+    } else if c_n == 3 {
+      9
+    } else {
+      0
+    }
+  }
+}
+
+# klog (kube-apiserver, prometheus-adapter, descheduler, CSI sidecars ...).
+# Header: `Lmmdd hh:mm:ss.uuuuuu threadid file:line] text`. `L` is I, W, E or F.
+# The pod pipeline sets the format `klog` for a line with this header. A
+# structured line has the text in quotes, then `key=value` pairs:
+#   I1215 12:12:03.058750 1 httplog.go:132] "HTTP" verb="GET" resp=200
+# This block sets `log.level` (the letter, read by section c) and these fields:
+#   log.origin.file.name, log.origin.file.line, klog.thread_id, klog.message,
+#   klog.kv.<key>. `klog.message` is the text without the header. For a
+# structured line it is the text in the quotes. `message`, `timestamp` and
+# every existing field stay as received. The klog time has no year and no
+# time zone, so it is not used as the event time.
+k_fmt = ."starforge.format"
+if is_null(k_fmt) { k_fmt = .starforge.format }
+if k_fmt == "klog" {
+  k_hdr, k_err = parse_regex(string(.message) ?? "", r'(?s)^(?P<lvl>[IWEF])\d{4} \d\d:\d\d:\d\d\.\d+\s+(?P<tid>\d+) (?P<file>[^\s:\]]+):(?P<line>\d+)\] (?P<rest>.*)$')
+  if k_err == null {
+    if is_null(."log.level") && is_null(.log.level) { ."log.level" = k_hdr.lvl }
+    if is_null(."log.origin.file.name") && is_null(.log.origin.file.name) {
+      ."log.origin.file.name" = k_hdr.file
+      ."log.origin.file.line" = to_int(k_hdr.line) ?? k_hdr.line
+    }
+    if is_null(."klog.thread_id") { ."klog.thread_id" = to_int(k_hdr.tid) ?? k_hdr.tid }
+    k_text = k_hdr.rest
+    k_kv = null
+    k_q, k_qerr = parse_regex(k_hdr.rest, r'(?s)^(?P<q>"(?:[^"\\]|\\.)*")(?P<kv>.*)$')
+    if k_qerr == null {
+      # Go %q quoting is close to a JSON string. Keep the quoted text if the
+      # unquote fails.
+      k_unq, k_uerr = parse_json(k_q.q)
+      k_text = if k_uerr == null && is_string(k_unq) { string(k_unq) ?? k_q.q } else { k_q.q }
+      k_kv = strip_whitespace(string(k_q.kv) ?? "")
+    }
+    if is_null(."klog.message") { ."klog.message" = k_text }
+    if is_string(k_kv) && k_kv != "" {
+      k_pairs, k_perr = parse_logfmt(k_kv)
+      if k_perr == null && is_object(k_pairs) {
+        for_each(object!(k_pairs)) -> |k_key, k_val| {
+          if !is_null(k_val) && is_null(get(., ["klog.kv." + k_key]) ?? null) {
+            . = set(., ["klog.kv." + k_key], k_val) ?? .
+          }
+        }
+      }
+    }
+    if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "ok" }
+  } else {
+    if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "malformed" }
+  }
 }
 
 # --- c. Severity --------------------------------------------------------------

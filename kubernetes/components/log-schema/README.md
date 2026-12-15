@@ -174,8 +174,29 @@ from `PRIORITY` (0 `emerg` ... 7 `debug`), the same names as the hyperdrive
 journal. It does this only if the row has no application severity field. A
 missing or invalid `PRIORITY` sets no `level`. `PRIORITY` stays in the row.
 
-The klog parser (#1388-#1397) must set `level` to the letter. The shared VRL
-then maps it.
+The klog block of the shared VRL (#1394) sets `log.level` to the letter. Section
+c then maps it. The pod pipeline sets `starforge.format` = `klog` for a line
+with a klog header.
+
+1Password Connect (`connect-api`, `connect-sync`) writes a number in `level`:
+1 error, 2 warning, 3 info. These numbers differ from pino and syslog. The
+shared VRL reads them only if `kubernetes.container_image` starts with
+`ghcr.io/1password/connect-`. The number stays in `level` and `severity_text`.
+Other numbers give `severity_number` 0.
+
+## klog fields
+
+The klog header is `Lmmdd hh:mm:ss.uuuuuu threadid file:line] text`. The
+format parser sets these fields. `message` and `timestamp` stay as received.
+The klog time has no year and no time zone, so it is not the event time.
+
+| Field | Value |
+|---|---|
+| `log.level` | Letter `I`, `W`, `E` or `F`. |
+| `log.origin.file.name`, `log.origin.file.line` | Source file and line of the header. |
+| `klog.thread_id` | Thread ID of the header. |
+| `klog.message` | Text without the header. For a structured line: the text in the quotes. |
+| `klog.kv.<key>` | One field for each `key=value` pair after the quoted text. |
 
 ## Old name to new name
 
