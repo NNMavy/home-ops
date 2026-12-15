@@ -59,7 +59,9 @@ if exists(.service) && !exists(."service.name") {
 #   - any other text. Such a line gets no new field and the status `ok`.
 # A line that starts with `{` and is not a JSON object is `malformed`.
 # This block sets `log.level` (read by section c) and the fields below. It
-# never changes `message` or an existing field.
+# never changes `message` or an existing field. Each HTTP, user agent and
+# duration target is set only if it is absent, as a flat key or as a nested
+# object.
 b_fmt = ."starforge.format"
 if is_null(b_fmt) { b_fmt = .starforge.format }
 if b_fmt == "docker" {
@@ -75,24 +77,24 @@ if b_fmt == "docker" {
       if is_string(d_obj.level) { d_level = d_obj.level }
       if is_integer(d_obj.DownstreamStatus) {
         # Traefik access log.
-        ."http.response.status_code" = d_obj.DownstreamStatus
-        if is_string(d_obj.RequestMethod) { ."http.request.method" = d_obj.RequestMethod }
-        if is_string(d_obj.RequestPath) { ."url.path" = d_obj.RequestPath }
-        if is_string(d_obj.RequestHost) { ."url.domain" = d_obj.RequestHost }
-        if is_string(d_obj.ClientHost) { ."client.address" = d_obj.ClientHost }
+        if is_null(."http.response.status_code") && is_null(.http.response.status_code) { ."http.response.status_code" = d_obj.DownstreamStatus }
+        if is_string(d_obj.RequestMethod) && is_null(."http.request.method") && is_null(.http.request.method) { ."http.request.method" = d_obj.RequestMethod }
+        if is_string(d_obj.RequestPath) && is_null(."url.path") && is_null(.url.path) { ."url.path" = d_obj.RequestPath }
+        if is_string(d_obj.RequestHost) && is_null(."url.domain") && is_null(.url.domain) { ."url.domain" = d_obj.RequestHost }
+        if is_string(d_obj.ClientHost) && is_null(."client.address") && is_null(.client.address) { ."client.address" = d_obj.ClientHost }
         dur = to_float(d_obj.Duration) ?? -1.0
-        if dur >= 0.0 { ."starforge.duration" = dur / 1000000000.0 }
+        if dur >= 0.0 && is_null(."starforge.duration") && is_null(.starforge.duration) { ."starforge.duration" = dur / 1000000000.0 }
       } else if is_integer(d_obj.statusCode) {
         # Zot HTTP API log.
-        ."http.response.status_code" = d_obj.statusCode
-        if is_string(d_obj.method) { ."http.request.method" = d_obj.method }
-        if is_string(d_obj.path) { ."url.path" = d_obj.path }
-        if is_string(d_obj.clientIP) {
+        if is_null(."http.response.status_code") && is_null(.http.response.status_code) { ."http.response.status_code" = d_obj.statusCode }
+        if is_string(d_obj.method) && is_null(."http.request.method") && is_null(.http.request.method) { ."http.request.method" = d_obj.method }
+        if is_string(d_obj.path) && is_null(."url.path") && is_null(.url.path) { ."url.path" = d_obj.path }
+        if is_string(d_obj.clientIP) && is_null(."client.address") && is_null(.client.address) {
           zip, zerr = parse_regex(d_obj.clientIP, r'^\[?(?P<a>[^\]]+?)\]?:\d+$')
           ."client.address" = if zerr == null { zip.a } else { d_obj.clientIP }
         }
         ua = get(d_obj, ["headers", "User-Agent", 0]) ?? null
-        if is_string(ua) { ."user_agent.original" = ua }
+        if is_string(ua) && is_null(."user_agent.original") && is_null(.user_agent.original) { ."user_agent.original" = ua }
       }
     } else {
       d_status = "malformed"

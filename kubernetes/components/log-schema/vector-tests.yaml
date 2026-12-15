@@ -1001,3 +1001,52 @@ tests:
               assert!(starts_with(string!(.message), "{"))
               assert!(ends_with(string!(.message), "DownstreamStatus\":"))
               assert_eq!(.severity_number, 0)
+
+  - name: docker json keeps flat HTTP fields that exist
+    inputs:
+      - insert_at: normalize
+        type: vrl
+        source: |
+          .message = s'{"ClientHost":"1.1.1.1","DownstreamStatus":502,"Duration":5000000000,"RequestHost":"a.example","RequestMethod":"POST","RequestPath":"/new"}'
+          ."starforge.format" = "docker"
+          ."http.response.status_code" = 200
+          ."http.request.method" = "GET"
+          ."url.path" = "/old"
+          ."url.domain" = "old.example"
+          ."client.address" = "9.9.9.9"
+          ."starforge.duration" = 1.5
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."http.response.status_code", 200)
+              assert_eq!(."http.request.method", "GET")
+              assert_eq!(."url.path", "/old")
+              assert_eq!(."url.domain", "old.example")
+              assert_eq!(."client.address", "9.9.9.9")
+              assert_eq!(."starforge.duration", 1.5)
+
+  - name: docker json keeps nested OTel fields that exist
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '{"statusCode":404,"method":"PUT","path":"/new","clientIP":"1.1.1.1:5","headers":{"User-Agent":["new"]}}'
+          starforge.format: docker
+          http.response.status_code: 200
+          http.request.method: GET
+          url.path: /old
+          client.address: 9.9.9.9
+          user_agent.original: old
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.http.response.status_code, 200)
+              assert_eq!(.http.request.method, "GET")
+              assert_eq!(.url.path, "/old")
+              assert_eq!(.client.address, "9.9.9.9")
+              assert_eq!(.user_agent.original, "old")
+              assert!(!exists(."http.response.status_code"))
