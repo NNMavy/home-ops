@@ -16,7 +16,7 @@
 #     `k8s.node.name` of a pod event always come from the node name.
 #
 # Order: a original copy, b identity fields, b2 Docker lines, b3 klog and
-# Connect severity, b4 Kubernetes logfmt severity, c severity, d receipt time and
+# Connect severity, b4 Kubernetes logfmt severity, b5 ANSI text severity, c severity, d receipt time and
 # parse status, e format parsers.
 
 # --- a. Original copy ---------------------------------------------------------
@@ -247,6 +247,30 @@ if l_fmt == "logfmt" {
   } else {
     if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "malformed" }
   }
+}
+
+# --- b5. ANSI colored text header ---------------------------------------------
+# The pod pipeline sets the format `ansi-text` for a text line that starts with
+# an ANSI color sequence (kguardian broker, Rust tracing). The header is:
+#   ESC[2m<RFC 3339 time>ESC[0m ESC[32m LEVEL ESC[0m target: text
+# The block removes the ANSI sequences from a temporary copy and reads the
+# level from the header at the start of that copy only. A level word in the
+# text is not read. The copy is not stored. `message` keeps the original
+# bytes, with the ANSI sequences. The block sets `log.level` only if the row
+# has no `log.level`. A level that section c does not know gives
+# severity_number 0, and `severity_text` keeps the value. A line with no
+# header level gets no severity.
+# Precedence of the pod formats: JSON fields, then klog, then logfmt, then
+# ANSI text. The pod pipeline gives each line one format only.
+a_fmt = .starforge.format
+if is_null(a_fmt) { a_fmt = ."starforge.format" }
+if a_fmt == "ansi-text" {
+  a_plain = replace(string(.message) ?? "", r'\x1b\[[0-9;]*m', "")
+  a_hdr, a_err = parse_regex(a_plain, r'^\s*\d{4}-\d\d-\d\dT[0-9:.]+(?:Z|[+-]\d\d:\d\d)\s+(?P<lvl>[A-Za-z]{3,8})(?:\s|$)')
+  if a_err == null {
+    if is_null(."log.level") && is_null(.log.level) { ."log.level" = a_hdr.lvl }
+  }
+  if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "ok" }
 }
 
 # --- c. Severity --------------------------------------------------------------

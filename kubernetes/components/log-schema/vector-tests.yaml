@@ -1529,6 +1529,97 @@ tests:
               assert_eq!(.severity_number, 9)
               assert_eq!(.severity_text, "info")
 
+  # --- b5. ANSI colored text header ------------------------------------------
+
+  - name: ansi-text format reads the header level and keeps the ANSI bytes
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-15T18:42:00.000001Z\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m failed"
+          kubernetes:
+            pod_node_name: k8s-1
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-15T18:42:00.000001Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m x"
+          kubernetes:
+            pod_node_name: k8s-1
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-15T18:42:00.000001Z\u001b[0m \u001b[35mLOUD\u001b[0m x"
+          kubernetes:
+            pod_node_name: k8s-1
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-15T18:42:00.000001Z\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m ERROR in text"
+          kubernetes:
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(.message, "\u{1b}[2m2026-12-15T18:42:00.000001Z\u{1b}[0m \u{1b}[31mERROR\u{1b}[0m \u{1b}[2mapi::add\u{1b}[0m\u{1b}[2m:\u{1b}[0m failed")
+              assert_eq!(."starforge.parse_status", "ok")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "WARN")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.severity_text, "LOUD")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+
+  - name: ansi-text format does not replace a level that the row has
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          level: "info"
+          message: "\u001b[2m2026-12-15T18:42:00.000001Z\u001b[0m \u001b[31mERROR\u001b[0m x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "info")
+
+  - name: ansi-text header is not read for other formats
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "other"
+          message: "\u001b[2m2026-12-15T18:42:00.000001Z\u001b[0m \u001b[31mERROR\u001b[0m x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."log.level"))
+
   - name: logfmt format does not run for other formats
     inputs:
       - insert_at: normalize

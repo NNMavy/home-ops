@@ -803,3 +803,227 @@ tests:
             source: |
               assert_eq!(.severity_number, 17)
               assert_eq!(.severity_text, 50)
+
+  # --- ANSI colored text header (pod severity 2/4) ---------------------------
+  # `\u001b` is the ESC byte. The original message keeps every ANSI sequence.
+
+  - name: ansi broker ERROR gets severity 17 and the message keeps the ANSI bytes
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-15T18:40:01.621284Z\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m insert failed \u001b[3mnode\u001b[0m\u001b[2m=\u001b[0mk8s-0"
+          stream: stdout
+          kubernetes:
+            container_name: broker
+            pod_name: kguardian-broker-1
+            pod_namespace: kguardian
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(."starforge.format", "ansi-text")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "broker")
+              assert_eq!(."host.name", "k8s-1")
+              assert!(match(string!(.message), r'^\x1b\[2m2026-12-15T18:40:01\.621284Z\x1b\[0m \x1b\[31mERROR\x1b\[0m \x1b\[2mapi::add\x1b\[0m\x1b\[2m:\x1b\[0m insert failed \x1b\[3mnode\x1b\[0m\x1b\[2m=\x1b\[0mk8s-0$'))
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+
+  - name: ansi broker INFO WARN and DEBUG
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-15T18:40:02.100000Z\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m Inserted 0 new events"
+          kubernetes:
+            container_name: broker
+            pod_name: kguardian-broker-1
+            pod_namespace: kguardian
+            pod_node_name: k8s-1
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-15T18:40:03.100000Z\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m slow"
+          kubernetes:
+            container_name: broker
+            pod_name: kguardian-broker-1
+            pod_namespace: kguardian
+            pod_node_name: k8s-1
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-15T18:40:04.100000Z\u001b[0m \u001b[34mDEBUG\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m detail"
+          kubernetes:
+            container_name: broker
+            pod_name: kguardian-broker-1
+            pod_namespace: kguardian
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+              assert!(contains(string!(.message), "\u{1b}[32m INFO\u{1b}[0m"))
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "WARN")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 5)
+              assert_eq!(.severity_text, "DEBUG")
+
+  - name: ansi broker unsupported level has severity 0 and keeps the text
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-15T18:40:05.100000Z\u001b[0m \u001b[35mLOUD\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m x"
+          kubernetes:
+            container_name: broker
+            pod_name: kguardian-broker-1
+            pod_namespace: kguardian
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.severity_text, "LOUD")
+              assert_eq!(."starforge.format", "ansi-text")
+
+  - name: ansi broker message text with a level word does not set the level
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-15T18:40:06.100000Z\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m ERROR level=error FATAL in text"
+          kubernetes:
+            container_name: broker
+            pod_name: kguardian-broker-1
+            pod_namespace: kguardian
+            pod_node_name: k8s-1
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-15T18:40:07.100000Z\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m ERROR in text and no header level"
+          kubernetes:
+            container_name: broker
+            pod_name: kguardian-broker-1
+            pod_namespace: kguardian
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert!(!exists(."log.level"))
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: ansi colored line without a time header has no severity
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[31mERROR\u001b[0m something failed"
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert_eq!(.message, "\u{1b}[31mERROR\u{1b}[0m something failed")
+
+  - name: plain text line with no ANSI and no severity keeps severity 0
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "2026-12-15T18:40:08Z ERROR plain text without color"
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."starforge.format"))
+
+  - name: ansi header inside JSON, klog and logfmt lines does not change their format
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "{\"level\":\"warn\",\"msg\":\"\\u001b[31mERROR\\u001b[0m\"}"
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "E1215 18:40:09.000000       1 reflector.go:1] \u001b[2m2026-12-15T18:40:09Z\u001b[0m \u001b[32m INFO\u001b[0m x"
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "time=2026-12-15T18:40:10Z level=ERROR msg=x"
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert!(!exists(."starforge.format"))
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(."starforge.format", "klog")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(."starforge.format", "logfmt")
