@@ -39,7 +39,8 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 | `message` | Log text. It is the `_msg` field. It can be absent (for example an envoy row). | source |
 | `timestamp` | Event time. It is the `_time` field. | source or caller |
 | `starforge.receipt_time` | Time when Vector received the entry. | shared VRL (`now()`), unless the caller set it |
-| `starforge.time_source` | Origin of the row time. `receipt`: the row time is the time when Vector received the entry. Syslog rows only. | caller (`log-ingest`) |
+| `starforge.time_source` | Origin of the row time. `receipt`: the row time is the time when Vector received the entry. `event`: a format parser set the row time from the line. Syslog rows only. | caller (`log-ingest`), or format parser |
+| `syslog_timestamp` | Time in the syslog header (the envelope time). Syslog rows that `parse_syslog` accepts. | caller (`log-ingest`) |
 | `severity_text` | First present value of `level`, `severity`, `PRIORITY`, `lvl`, `log.level`, as received. | shared VRL |
 | `severity_number` | OTel number 1-24. `0` if the value is not recognized or absent. | shared VRL |
 | `starforge.parse_status` | `ok`, `unsupported` or `malformed`. No row is dropped. | shared VRL; a format parser can overwrite it |
@@ -67,6 +68,9 @@ The shared VRL does not set them.
 | `http.request.method` | HTTP method. |
 | `http.response.status_code` | HTTP status code. |
 | `url.path` | URL path. |
+| `url.query` | Query string of the URL, without the `?`. |
+| `http.response.body.size` | Size of the response body in bytes. |
+| `network.protocol.version` | HTTP version of the request, for example `2.0`. |
 | `url.domain` | Request host, for example the envoy `:authority`. |
 | `client.address` | Client IP of an HTTP request or of a DNS query. |
 | `server.address` | Server host of an application. For example the authentik HTTP `host`. |
@@ -328,8 +332,61 @@ from the sender IP: the `ips` map in `log-ingest` gives the name of a known
 switch. A sender that is not in the map keeps its IP as `host.name`. Add a
 new switch to the map.
 
-No syslog path sets the event time. The row time of each syslog row is the
-receipt time, and `starforge.time_source` is `receipt`.
+The row time of a syslog row is the receipt time, and
+`starforge.time_source` is `receipt`. The one exception is the TrueNAS nginx
+access log.
+
+## TrueNAS nginx access log (#1390)
+
+The syslog-ng of TrueNAS (holocron) reads `/var/log/nginx/access.log` and
+sends each line as one RFC 5424 message. The file has the nginx `combined`
+format. syslog-ng makes the first token of the line, the client IP, the
+syslog app name:
+
+`<13>1 <envelope time> holocron <client IP> - - [meta sequenceId="n"] - - [<request time>] "GET / HTTP/2.0" 302 138 "<referer>" "<user agent>"`
+
+Thus the app name is not a service. `log-ingest` finds such a line with three
+conditions: the sender is in `access_senders` (172.16.20.2), the app name is
+an IP address, and the text starts with `ident user [time] "`. It then sets:
+
+| Field | Value |
+|---|---|
+| `service.name` | `nginx` |
+| `client.address` | The app name, unchanged |
+| `starforge.format` | `nginx-access` |
+
+The shared VRL parses the format `nginx-access`:
+
+| Part of the line | Field |
+|---|---|
+| `"METHOD target HTTP/version"` | `http.request.method`, `url.path`, `url.query`, `network.protocol.version` |
+| status | `http.response.status_code` (integer) |
+| size | `http.response.body.size` (integer). No field for `-`. |
+| user agent | `user_agent.original`. No field for `-`. |
+| `[time]` | `timestamp` (the row time) |
+
+`message`, `log.record.original` and `syslog_msg` stay as received. A request
+that is not valid HTTP gives no method and no path. A line of a different
+sender, or a line with a different text, gets no format and keeps its app
+name as `service.name`.
+
+A row has three times:
+
+| Time | Field | Origin |
+|---|---|---|
+| Application time | `timestamp` (`_time`) | `[27/Aug/2026:11:21:04 +0200]` in the line, with its time zone |
+| Envelope time | `syslog_timestamp` | The syslog header |
+| Receipt time | `starforge.receipt_time` | The clock of the receiver |
+
+If the application time is valid, `starforge.time_source` is `event`. If it
+is not valid, the row keeps the receipt time as row time,
+`starforge.time_source` stays `receipt` and `starforge.parse_status` is
+`malformed`. The row is not dropped.
+
+Retention: VictoriaLogs rejects a row with a row time older than the
+retention period (14 days). When TrueNAS sends its access log file again from
+the start, the old lines are rejected. The alert `LogRowsTooOld` then fires.
+This is the same rule as for the AdGuard Home query log.
 
 ## AdGuard Home query log
 

@@ -480,3 +480,46 @@ if e_fmt == "adguard-querylog" {
     ."starforge.parse_status" = "malformed"
   }
 }
+
+# nginx access log, `combined` format (#1390):
+#   [client ]ident user [time] "request" status size "referer" "user agent"
+# The caller sets the format only for a trusted sender. The TrueNAS syslog
+# path moves the client IP to the syslog app name, so the text there starts at
+# `ident`. The caller sets `client.address` and `syslog_msg` for that path. A
+# part that is absent or not valid gives no field. `message` stays the full
+# line.
+if e_fmt == "nginx-access" {
+  a_text = e_raw
+  if is_string(.syslog_msg) { a_text = string(.syslog_msg) ?? e_raw }
+  a, aerr = parse_regex(a_text, r'^(?:(?P<client>[0-9A-Fa-f:.]+) )?(?P<ident>\S+) (?P<user>\S+) \[(?P<time>[^\]]*)\] "(?P<req>[^"]*)" (?P<status>\d{3}) (?P<size>\d+|-)(?: "(?P<ref>[^"]*)" "(?P<ua>[^"]*)")?\s*$')
+  if aerr == null {
+    if is_string(a.client) && !exists(."client.address") { ."client.address" = a.client }
+    # A request that is not valid HTTP (for example TLS bytes on a plain port)
+    # gives no method and no path. The status and the size are still valid.
+    r, rerr = parse_regex(string(a.req) ?? "", r'^(?P<method>[A-Z]+) (?P<target>\S+) HTTP/(?P<ver>\d+(?:\.\d+)?)$')
+    if rerr == null {
+      ."http.request.method" = r.method
+      parts = split(string(r.target) ?? "", "?", limit: 2)
+      ."url.path" = parts[0]
+      if length(parts) > 1 { ."url.query" = parts[1] }
+      ."network.protocol.version" = r.ver
+    }
+    ."http.response.status_code" = to_int(a.status) ?? a.status
+    # nginx writes `-` when it sent no body.
+    if a.size != "-" { ."http.response.body.size" = to_int(a.size) ?? a.size }
+    if is_string(a.ua) && a.ua != "-" { ."user_agent.original" = a.ua }
+    # The time of the request, with its time zone, becomes the row time.
+    # If the date is not valid, the row keeps the time of the receipt.
+    ats, aterr = parse_timestamp(a.time, "%d/%b/%Y:%H:%M:%S %z")
+    if aterr == null {
+      .timestamp = ats
+      ."starforge.time_source" = "event"
+      ."starforge.parse_status" = "ok"
+    } else {
+      ."starforge.parse_status" = "malformed"
+    }
+  } else {
+    if !exists(.parse_error) { .parse_error = "line is not an nginx access log line" }
+    ."starforge.parse_status" = "malformed"
+  }
+}

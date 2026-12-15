@@ -147,6 +147,8 @@ transforms:
   # rejects goes through the fallback (#1389): the priority and the UniFi
   # device header are read separately. A line that matches neither keeps
   # `host` (from the sender IP), `source` and `service: unknown`.
+  # An nginx access line of TrueNAS (#1390) gets the format `nginx-access`
+  # here. normalize.vrl parses it.
   syslog:
     type: remap
     inputs: [syslog_tcp_in, syslog_udp_in]
@@ -170,6 +172,29 @@ transforms:
         if parsed.facility != null { .syslog_facility = to_string(parsed.facility) }
         if parsed.procid != null { .syslog_procid = to_string(parsed.procid) }
         if parsed.message != null { .syslog_msg = to_string(parsed.message) }
+        # The time in the syslog header (the envelope time). For a line with
+        # no year or no time zone, parse_syslog adds the current year and UTC.
+        if parsed.timestamp != null { .syslog_timestamp = parsed.timestamp }
+
+        # TrueNAS nginx access log (#1390). The syslog-ng of TrueNAS reads
+        # /var/log/nginx/access.log (nginx `combined` format) and makes the
+        # first token of each line, the client IP, the syslog app name. Thus
+        # the app name is not a service. For such a line:
+        #   - `service` is `nginx`,
+        #   - the app name goes to `client.address`, value unchanged,
+        #   - the format is `nginx-access`. normalize.vrl parses the request,
+        #     the status, the size and the time of the request.
+        # Trust: the sender IP decides. Only a sender in `access_senders` gets
+        # the format, because the parser sets the row time from the line. The
+        # same line from a different sender stays as it is.
+        access_senders = ["172.16.20.2"]
+        app = to_string(parsed.appname)
+        body = to_string(parsed.message)
+        if includes(access_senders, ip) && (is_ipv4(app) || is_ipv6(app)) && match(body, r'^\S+ \S+ \[[^\]]+\] "') {
+          .service = "nginx"
+          ."client.address" = app
+          ."starforge.format" = "nginx-access"
+        }
       } else {
         # Fallback for a line that parse_syslog rejects (#1389). The UniFi Flex
         # Mini switches send `<pri>name mac,MODEL-version: TAG: text` with no
@@ -199,7 +224,9 @@ transforms:
           .syslog_msg = strip_whitespace(string(dm.msg) ?? "")
         }
       }
-      # No syslog path sets the event time. The row time is the receipt time.
+      # The row time is the receipt time. Exception: the `nginx-access` parser
+      # in normalize.vrl sets the row time to the time of the request, and then
+      # sets this field to `event`.
       ."starforge.time_source" = "receipt"
 
       if host == null {

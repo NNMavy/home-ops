@@ -1401,3 +1401,302 @@ tests:
               assert!(!exists(.syslog_priority))
               assert!(!exists(."starforge.device.mac"))
               assert_eq!(."service.name", "su")
+
+  # TrueNAS nginx access log (#1390). Line layout from the stored rows of
+  # holocron: the client IP is the syslog app name.
+
+  - name: truenas access line gets the service nginx and the client ip
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.99.2 - - [meta sequenceId="13154"] - - [27/Aug/2026:11:21:04 +0200] "GET /ui/ HTTP/2.0" 200 12779 "-" "Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0"'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.99.2 - - [meta sequenceId=\"13154\"] - - [27/Aug/2026:11:21:04 +0200] \"GET /ui/ HTTP/2.0\" 200 12779 \"-\" \"Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0\"")
+              assert_eq!(."log.record.original", "<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.99.2 - - [meta sequenceId=\"13154\"] - - [27/Aug/2026:11:21:04 +0200] \"GET /ui/ HTTP/2.0\" 200 12779 \"-\" \"Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0\"")
+              assert_eq!(."host.name", "holocron")
+              assert_eq!(."starforge.source", "syslog")
+              assert_eq!(."service.name", "nginx")
+              assert_eq!(."client.address", "172.16.99.2")
+              assert_eq!(."starforge.format", "nginx-access")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."http.request.method", "GET")
+              assert_eq!(."url.path", "/ui/")
+              assert!(!exists(."url.query"))
+              assert_eq!(."network.protocol.version", "2.0")
+              assert_eq!(."http.response.status_code", 200)
+              assert_eq!(."http.response.body.size", 12779)
+              assert_eq!(."user_agent.original", "Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0")
+              assert_eq!(.severity_text, "notice")
+              assert_eq!(.severity_number, 10)
+              assert_eq!(.syslog_facility, "user")
+              assert_eq!(.syslog_msg, "- - [27/Aug/2026:11:21:04 +0200] \"GET /ui/ HTTP/2.0\" 200 12779 \"-\" \"Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0\"")
+              # Application time: 11:21:04 +0200 is 09:21:04 UTC. It is the row time.
+              assert_eq!(.timestamp, t'2026-08-27T09:21:04Z')
+              assert_eq!(."starforge.time_source", "event")
+              # Envelope time: 10:07:48 +0100 is 09:07:48 UTC.
+              assert_eq!(.syslog_timestamp, t'2026-12-15T09:07:48Z')
+              # Receipt time: the time of the test run.
+              assert!(is_timestamp(."starforge.receipt_time"))
+              assert!(to_unix_timestamp!(."starforge.receipt_time") > to_unix_timestamp(t'2026-12-15T09:07:48Z'))
+
+  - name: truenas access line with a +0100 time zone and a query string
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.50.11 - - [meta sequenceId="13154"] - - [15/Dec/2026:11:06:09 +0100] "GET /api/boot_id?x=1&y=2 HTTP/1.1" 200 58 "https://holocron.codewalker.dev:8443/" "Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0"'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.50.11 - - [meta sequenceId=\"13154\"] - - [15/Dec/2026:11:06:09 +0100] \"GET /api/boot_id?x=1&y=2 HTTP/1.1\" 200 58 \"https://holocron.codewalker.dev:8443/\" \"Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0\"")
+              assert_eq!(.timestamp, t'2026-12-15T10:06:09Z')
+              assert_eq!(."url.path", "/api/boot_id")
+              assert_eq!(."url.query", "x=1&y=2")
+              assert_eq!(."network.protocol.version", "1.1")
+              assert_eq!(."http.response.body.size", 58)
+              assert_eq!(."client.address", "172.16.50.11")
+
+  - name: truenas access line with a date that is not valid keeps the receipt time
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.50.11 - - [meta sequenceId="13154"] - - [31/Feb/2026:11:06:09 +0100] "GET / HTTP/2.0" 302 138 "-" "Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0"'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.50.11 - - [meta sequenceId=\"13154\"] - - [31/Feb/2026:11:06:09 +0100] \"GET / HTTP/2.0\" 302 138 \"-\" \"Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0\"")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(."starforge.time_source", "receipt")
+              # The row time stays the time of the receipt (here: the test run).
+              assert!(to_unix_timestamp!(.timestamp) > to_unix_timestamp(t'2026-12-15T12:00:00Z'))
+              assert_eq!(."service.name", "nginx")
+              assert_eq!(."http.response.status_code", 302)
+              assert_eq!(."http.request.method", "GET")
+              assert_eq!(.syslog_timestamp, t'2026-12-15T09:07:48Z')
+
+  - name: truenas access line with text in place of the date is malformed
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.50.11 - - [meta sequenceId="13154"] - - [not a date] "GET / HTTP/2.0" 302 138 "-" "Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0"'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.50.11 - - [meta sequenceId=\"13154\"] - - [not a date] \"GET / HTTP/2.0\" 302 138 \"-\" \"Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0\"")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(."starforge.time_source", "receipt")
+              # The row time stays the time of the receipt (here: the test run).
+              assert!(to_unix_timestamp!(.timestamp) > to_unix_timestamp(t'2026-12-15T12:00:00Z'))
+              assert_eq!(."url.path", "/")
+
+  - name: truenas access line with an ipv6 client, a user and no body size
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<13>1 2026-12-15T10:07:48+01:00 holocron 2001:db8::1 - - [meta sequenceId="13154"] - admin [01/Jan/2026:00:00:00 +0000] "POST /api/v2.0/pool HTTP/1.1" 204 - "-" "-"'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>1 2026-12-15T10:07:48+01:00 holocron 2001:db8::1 - - [meta sequenceId=\"13154\"] - admin [01/Jan/2026:00:00:00 +0000] \"POST /api/v2.0/pool HTTP/1.1\" 204 - \"-\" \"-\"")
+              assert_eq!(."service.name", "nginx")
+              assert_eq!(."client.address", "2001:db8::1")
+              assert_eq!(."http.request.method", "POST")
+              assert_eq!(."url.path", "/api/v2.0/pool")
+              assert_eq!(."http.response.status_code", 204)
+              assert!(!exists(."http.response.body.size"))
+              assert!(!exists(."user_agent.original"))
+              assert_eq!(.timestamp, t'2026-01-01T00:00:00Z')
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: truenas access line with a request that is not http has no method
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.30.10 - - [meta sequenceId="13154"] - - [15/Dec/2026:11:06:09 +0100] "\x16\x03\x01\x02" 400 150 "-" "-"'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.30.10 - - [meta sequenceId=\"13154\"] - - [15/Dec/2026:11:06:09 +0100] \"\\x16\\x03\\x01\\x02\" 400 150 \"-\" \"-\"")
+              assert_eq!(."service.name", "nginx")
+              assert!(!exists(."http.request.method"))
+              assert!(!exists(."url.path"))
+              assert_eq!(."http.response.status_code", 400)
+              assert_eq!(."http.response.body.size", 150)
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: truenas access line with a bad status is malformed and stays
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.30.10 - - [meta sequenceId="13154"] - - [15/Dec/2026:11:06:09 +0100] "GET / HTTP/2.0" 2000 x'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.30.10 - - [meta sequenceId=\"13154\"] - - [15/Dec/2026:11:06:09 +0100] \"GET / HTTP/2.0\" 2000 x")
+              assert_eq!(."service.name", "nginx")
+              assert_eq!(."client.address", "172.16.30.10")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(.parse_error, "line is not an nginx access log line")
+              assert!(!exists(."http.response.status_code"))
+              # The row time stays the time of the receipt (here: the test run).
+              assert!(to_unix_timestamp!(.timestamp) > to_unix_timestamp(t'2026-12-15T12:00:00Z'))
+              assert_eq!(."starforge.time_source", "receipt")
+
+  - name: access line from a sender that is not truenas keeps its app name and time
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.13
+          message: '<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.99.2 - - [meta sequenceId="13154"] - - [27/Aug/2026:11:21:04 +0200] "GET /ui/ HTTP/2.0" 200 12779 "-" "Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0"'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.99.2 - - [meta sequenceId=\"13154\"] - - [27/Aug/2026:11:21:04 +0200] \"GET /ui/ HTTP/2.0\" 200 12779 \"-\" \"Mozilla/5.0 (Android 17; Mobile; rv:154.0) Gecko/154.0 Firefox/154.0\"")
+              assert_eq!(."service.name", "172.16.99.2")
+              assert!(!exists(."starforge.format"))
+              assert!(!exists(."client.address"))
+              assert!(!exists(."http.request.method"))
+              # The row time stays the time of the receipt (here: the test run).
+              assert!(to_unix_timestamp!(.timestamp) > to_unix_timestamp(t'2026-12-15T12:00:00Z'))
+              assert_eq!(."starforge.time_source", "receipt")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: truenas system line keeps its service and the receipt time
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<86>1 2026-12-15T18:15:01+01:00 holocron CRON 1684 - - pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<86>1 2026-12-15T18:15:01+01:00 holocron CRON 1684 - - pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)")
+              assert_eq!(."host.name", "holocron")
+              assert_eq!(."service.name", "CRON")
+              assert_eq!(.syslog_procid, "1684")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.syslog_facility, "authpriv")
+              assert!(!exists(."starforge.format"))
+              assert!(!exists(."client.address"))
+              # The row time stays the time of the receipt (here: the test run).
+              assert!(to_unix_timestamp!(.timestamp) > to_unix_timestamp(t'2026-12-15T12:00:00Z'))
+              assert_eq!(."starforge.time_source", "receipt")
+              assert_eq!(.syslog_timestamp, t'2026-12-15T17:15:01Z')
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: truenas traefik json line with http text is not an access line
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<30>1 2026-12-15T10:19:30+01:00 holocron traefik 7184 traefik - {"ClientHost":"172.16.50.11","RequestMethod":"GET","RequestProtocol":"HTTP/2.0","DownstreamStatus":200}'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<30>1 2026-12-15T10:19:30+01:00 holocron traefik 7184 traefik - {\"ClientHost\":\"172.16.50.11\",\"RequestMethod\":\"GET\",\"RequestProtocol\":\"HTTP/2.0\",\"DownstreamStatus\":200}")
+              assert_eq!(."service.name", "traefik")
+              assert!(!exists(."starforge.format"))
+              assert!(!exists(."http.request.method"))
+              # The row time stays the time of the receipt (here: the test run).
+              assert!(to_unix_timestamp!(.timestamp) > to_unix_timestamp(t'2026-12-15T12:00:00Z'))
+
+  - name: truenas line with an ip app name and other text keeps the app name
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.99.2 - - - started the service at 10:07'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<13>1 2026-12-15T10:07:48+01:00 holocron 172.16.99.2 - - - started the service at 10:07")
+              assert_eq!(."service.name", "172.16.99.2")
+              assert!(!exists(."starforge.format"))
+              assert!(!exists(."client.address"))
+              # The row time stays the time of the receipt (here: the test run).
+              assert!(to_unix_timestamp!(.timestamp) > to_unix_timestamp(t'2026-12-15T12:00:00Z'))
+
+  - name: access line in the text of a truenas program line is not parsed
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          message: '<14>Dec 15 10:00:00 holocron middlewared[812]: 172.16.1.5 - - [27/Aug/2026:11:21:04 +0200] "GET / HTTP/2.0" 200 5 "-" "-"'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "<14>Dec 15 10:00:00 holocron middlewared[812]: 172.16.1.5 - - [27/Aug/2026:11:21:04 +0200] \"GET / HTTP/2.0\" 200 5 \"-\" \"-\"")
+              assert_eq!(."service.name", "middlewared")
+              assert!(!exists(."starforge.format"))
+              assert!(!exists(."http.request.method"))
+              # The row time stays the time of the receipt (here: the test run).
+              assert!(to_unix_timestamp!(.timestamp) > to_unix_timestamp(t'2026-12-15T12:00:00Z'))
+
+  # syslog-ng of TrueNAS ends each TCP message with a line feed. The stored
+  # rows of holocron have it at the end of `message`.
+  - name: truenas access line with a line feed at the end is parsed
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.20.2
+          # The block scalar `|` keeps one line feed at the end.
+          message: |
+            <13>1 2026-12-15T10:07:48+01:00 holocron 172.16.99.2 - - [meta sequenceId="7"] - - [15/Dec/2026:10:07:47 +0100] "GET /ui/ HTTP/2.0" 200 12779 "-" "curl/8.0"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(ends_with(string!(.message), "\"curl/8.0\"\n"))
+              assert_eq!(."log.record.original", .message)
+              assert_eq!(."service.name", "nginx")
+              assert_eq!(."client.address", "172.16.99.2")
+              assert_eq!(."http.response.body.size", 12779)
+              assert_eq!(."user_agent.original", "curl/8.0")
+              assert_eq!(.timestamp, t'2026-12-15T09:07:47Z')
+              assert_eq!(."starforge.parse_status", "ok")

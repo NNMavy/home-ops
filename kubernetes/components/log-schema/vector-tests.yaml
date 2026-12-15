@@ -1324,3 +1324,101 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.severity_number, 9)
+
+  # nginx access log, `combined` format (#1390).
+
+  - name: nginx access line with the client in the line
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: web
+          source: file
+          service: nginx
+          starforge.format: nginx-access
+          timestamp: "2026-12-15T16:55:00Z"
+          message: "172.16.1.5 - bob [27/Apr/2026:08:44:30 +0200] \"GET /a/b?c=d HTTP/1.1\" 404 0 \"-\" \"curl/8.0\""
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "172.16.1.5 - bob [27/Apr/2026:08:44:30 +0200] \"GET /a/b?c=d HTTP/1.1\" 404 0 \"-\" \"curl/8.0\"")
+              assert_eq!(."client.address", "172.16.1.5")
+              assert_eq!(."http.request.method", "GET")
+              assert_eq!(."url.path", "/a/b")
+              assert_eq!(."url.query", "c=d")
+              assert_eq!(."http.response.status_code", 404)
+              assert_eq!(."http.response.body.size", 0)
+              assert_eq!(."user_agent.original", "curl/8.0")
+              assert_eq!(.timestamp, t'2026-04-27T06:44:30Z')
+              assert_eq!(."starforge.time_source", "event")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: nginx access text in syslog_msg with a caller client address and a negative time zone
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: nas
+          source: syslog
+          service: nginx
+          starforge.format: nginx-access
+          client.address: 10.0.0.1
+          syslog_msg: "- - [27/Apr/2026:08:44:30 -0530] \"HEAD / HTTP/2.0\" 200 5"
+          message: "<13>1 x - - [27/Apr/2026:08:44:30 -0530] \"HEAD / HTTP/2.0\" 200 5"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              # `vector test` makes a nested object of a dotted input key.
+              assert_eq!(.client.address, "10.0.0.1")
+              assert_eq!(."http.request.method", "HEAD")
+              assert_eq!(.timestamp, t'2026-04-27T14:14:30Z')
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(."user_agent.original"))
+
+  - name: nginx access format on a line that is not an access line is malformed and stays
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: web
+          source: file
+          service: nginx
+          starforge.format: nginx-access
+          timestamp: "2026-12-15T16:55:00Z"
+          message: "hello world"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "hello world")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(.parse_error, "line is not an nginx access log line")
+              # The test input sets `timestamp` as a string. It stays as received.
+              assert_eq!(.timestamp, "2026-12-15T16:55:00Z")
+              assert!(!exists(."http.request.method"))
+              assert!(!exists(."starforge.time_source"))
+
+  - name: access line with no nginx format gets no http fields
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: web
+          source: docker
+          service: nginx
+          timestamp: "2026-12-15T16:55:00Z"
+          message: "172.16.1.5 - bob [27/Apr/2026:08:44:30 +0200] \"GET /a/b?c=d HTTP/1.1\" 404 0 \"-\" \"curl/8.0\""
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(."http.request.method"))
+              assert!(!exists(."client.address"))
+              assert_eq!(.timestamp, "2026-12-15T16:55:00Z")
