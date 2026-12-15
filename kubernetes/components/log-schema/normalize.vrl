@@ -16,7 +16,7 @@
 #     `k8s.node.name` of a pod event always come from the node name.
 #
 # Order: a original copy, b identity fields, c severity, d receipt time and
-# parse status, e format parsers (empty).
+# parse status, e format parsers.
 
 # --- a. Original copy ---------------------------------------------------------
 # A caller can set `log.record.original` first (for example the raw line of a
@@ -140,7 +140,9 @@ if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) {
 # --- e. Format parsers --------------------------------------------------------
 # One block for each `starforge.format` value. Each block must:
 #   1. Run only for its own format.
-#   2. Add fields only. Do not change a value.
+#   2. Add fields only. Do not change a value. Exception: a parser can set
+#      `timestamp` to the event time of the record. The time that the agent
+#      read the record stays in `log.record.original`.
 #   3. Set `starforge.parse_status` to `ok` or `malformed`.
 #   4. Never abort. Handle each fallible call with `??` or an error variable.
 e_fmt = ."starforge.format"
@@ -230,6 +232,77 @@ if e_fmt == "unifi-firewall" && e_src == "unifi" {
   if exists(."source.address") && exists(."destination.address") {
     ."starforge.parse_status" = "ok"
   } else {
+    ."starforge.parse_status" = "malformed"
+  }
+}
+
+# AdGuard Home query log: one JSON object for each DNS query, from the file
+# `querylog.json`. The Vector agent on the DNS host sets the format. The record
+# keys are those of AdGuard Home v1.0.2 (`internal/querylog/entry.go`). A key
+# that is absent gives no field. `message` stays the full record.
+if e_fmt == "adguard-querylog" {
+  q, qerr = parse_json(e_raw)
+  if qerr == null && is_object(q) {
+    q = object(q) ?? {}
+    # `T` is the time of the query. AdGuard writes the records in batches, so
+    # the agent reads a record later than this time.
+    ts, terr = parse_timestamp(q.T, "%+")
+    if terr == null { .timestamp = ts }
+    if is_string(q.QH) { ."dns.question.name" = q.QH }
+    if is_string(q.QT) { ."starforge.dns.question.type" = q.QT }
+    if is_string(q.QC) { ."starforge.dns.question.class" = q.QC }
+    if is_string(q.IP) { ."client.address" = q.IP }
+    if is_string(q.CID) { ."starforge.dns.client_id" = q.CID }
+    # `CP` is an empty string for plain DNS.
+    if is_string(q.CP) { ."starforge.dns.client_protocol" = q.CP }
+    if is_string(q.ECS) { ."starforge.dns.ecs" = q.ECS }
+    if is_string(q.Upstream) { ."starforge.dns.upstream" = q.Upstream }
+    if is_boolean(q.Cached) { ."starforge.dns.cached" = q.Cached }
+    if is_boolean(q.AD) { ."starforge.dns.authenticated_data" = q.AD }
+    # `Elapsed` is in nanoseconds. `starforge.duration` is in seconds.
+    if is_integer(q.Elapsed) || is_float(q.Elapsed) {
+      ."starforge.duration" = (to_float(q.Elapsed) ?? 0.0) / 1000000000.0
+    }
+
+    # `Result` is the filter decision. AdGuard omits a false or zero value.
+    if is_object(q.Result) {
+      res = object(q.Result) ?? {}
+      .action = if res.IsFiltered == true { "blocked" } else { "allowed" }
+      if is_integer(res.Reason) { ."starforge.dns.filter_reason" = res.Reason }
+      if is_string(res.ServiceName) { ."starforge.dns.blocked_service" = res.ServiceName }
+      # The first rule only. All rules stay in `message`.
+      rules = array(res.Rules) ?? []
+      rule = object(rules[0]) ?? {}
+      if is_string(rule.Text) { ."starforge.dns.filter_rule" = rule.Text }
+      if is_integer(rule.FilterListID) { ."starforge.dns.filter_list_id" = rule.FilterListID }
+    }
+
+    # `Answer` is the DNS response in wire format, base64. The response code
+    # is the low 4 bits of byte 3 of the DNS header. The first 8 base64
+    # characters hold bytes 0 to 5.
+    ans = string(q.Answer) ?? ""
+    if length(ans) >= 8 {
+      head, herr = decode_base64(slice(ans, 0, 8) ?? "")
+      if herr == null {
+        hex = encode_base16(head)
+        flags, ferr = parse_int(slice(hex, 6, 8) ?? "", base: 16)
+        if ferr == null {
+          rcode = mod(flags, 16)
+          rcode_names = ["NOERROR", "FORMERR", "SERVFAIL", "NXDOMAIN", "NOTIMP", "REFUSED"]
+          name = get(rcode_names, [rcode]) ?? null
+          if is_null(name) { name = to_string(rcode) }
+          ."starforge.dns.response_code" = name
+        }
+      }
+    }
+
+    if terr == null && is_string(q.QH) {
+      ."starforge.parse_status" = "ok"
+    } else {
+      ."starforge.parse_status" = "malformed"
+    }
+  } else {
+    if !exists(.parse_error) { .parse_error = "line is not a JSON object" }
     ."starforge.parse_status" = "malformed"
   }
 }

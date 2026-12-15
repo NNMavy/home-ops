@@ -1,7 +1,7 @@
 ---
-# Ships the journal and the container logs of deflector to the log-ingest
-# receiver. The remaps only add fields. Nothing is dropped, changed or
-# removed.
+# Ships the journal, the container logs and the AdGuard Home DNS query log of
+# deflector to the log-ingest receiver. The remaps only add fields. Nothing is
+# dropped, changed or removed.
 data_dir: /var/lib/vector
 
 sources:
@@ -13,6 +13,27 @@ sources:
     current_boot_only: true
   docker:
     type: docker_logs
+  # DNS query log of AdGuard Home: one JSON object for each query. AdGuard does
+  # not write the queries to its container log. It appends them to this file in
+  # batches of `querylog.size_memory` queries (100, about 30 seconds).
+  # The row gets the time of the query, not the time of the read.
+  adguard_querylog:
+    type: file
+    include:
+      - /adguard-work/data/querylog.json
+    # `end` applies only when the file has no saved read position: the first
+    # start, or a start after the volume `vector-data` was deleted. The history
+    # in the file is then not sent. After a restart, Vector continues from the
+    # saved position.
+    # AdGuard renames the file to `querylog.json.1` when the oldest record is
+    # older than `querylog.interval`, and makes a new file. Vector reads the new
+    # file from its start. Do not add `querylog.json.1` to `include`: Vector
+    # would read that file from its start and send the history.
+    read_from: end
+    # The file identity is the checksum of the first line, not the inode.
+    fingerprint:
+      strategy: checksum
+    max_line_bytes: 1048576
 
 transforms:
   journal_fields:
@@ -39,11 +60,21 @@ transforms:
       } else {
         "unknown"
       }
+  # `message` stays the full record. The shared normalization of the receiver
+  # (normalize.vrl, format `adguard-querylog`) adds the named fields.
+  adguard_querylog_fields:
+    type: remap
+    inputs: [adguard_querylog]
+    source: |
+      .host = "deflector"
+      .source = "file"
+      .service = "adguard"
+      ."starforge.format" = "adguard-querylog"
 
 sinks:
   log_ingest:
     type: vector
-    inputs: [journal_fields, docker_fields]
+    inputs: [journal_fields, docker_fields, adguard_querylog_fields]
     # Keep the http:// scheme. Without a scheme, Vector 0.63 uses TLS and the
     # receiver port is plain text.
     address: http://172.16.50.104:6000

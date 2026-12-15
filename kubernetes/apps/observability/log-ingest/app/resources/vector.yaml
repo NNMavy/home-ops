@@ -4,7 +4,8 @@
 #   - 6050/TCP Talos service logs (json_lines)
 #   - 6051/TCP Talos kernel logs (json_lines)
 #   - 5514/TCP and 5514/UDP syslog (Service port 514), also UniFi CEF
-#   - 6000/TCP Vector agents on the Docker hosts (journald and docker logs)
+#   - 6000/TCP Vector agents on the Docker hosts (journald, docker logs and,
+#     on deflector, the AdGuard Home query log)
 # Every row leaves with `host.name`, `starforge.source` and `service.name`.
 # The source transforms only add fields. Nothing is dropped, changed or
 # removed. The sender IP (Service externalTrafficPolicy: Local) maps the known

@@ -9,6 +9,8 @@ shared VRL file, `normalize.vrl`. The pod DaemonSet, `log-ingest` and
 
 1. A pipeline can rename and move fields. It must never change or remove a
    value. It must never filter or drop an event to correct a field.
+   Exception: a pipeline can set `timestamp` to the event time of the record.
+   The time of the read stays in `log.record.original`.
 2. Before any other step, the full received entry is copied as one JSON string
    into `log.record.original`. For socket and syslog input this is the raw
    line. For pods it is the raw container log line plus the received fields.
@@ -30,9 +32,9 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 |---|---|---|
 | `host.name` | Host that made the log. For pods: the node (`kubernetes.pod_node_name`). | caller sets `host`; shared VRL moves it |
 | `k8s.node.name` | Node name. Pod events only. | shared VRL, from `kubernetes.pod_node_name` |
-| `starforge.source` | Transport: `talos`, `talos-kernel`, `syslog`, `unifi`, `unifi-cef`, `journald`, `docker`, `kmsg` ... | caller sets `source`; shared VRL moves it |
+| `starforge.source` | Transport: `talos`, `talos-kernel`, `syslog`, `unifi`, `unifi-cef`, `journald`, `docker`, `file`, `kmsg` ... | caller sets `source`; shared VRL moves it |
 | `service.name` | Service, unit, container or app name. | caller sets `service`; shared VRL moves it |
-| `starforge.format` | Format of `message` (`json`, `cef`, `unifi-firewall`, `klog` ...). Optional. | caller or a format parser (#1388-#1397) |
+| `starforge.format` | Format of `message` (`json`, `cef`, `unifi-firewall`, `adguard-querylog`, `klog` ...). Optional. | caller or a format parser (#1388-#1397) |
 | `event.name` | Event class (old `entry`). | format parser, or caller |
 | `message` | Log text. It is the `_msg` field. It can be absent (for example an envoy row). | source |
 | `timestamp` | Event time. It is the `_time` field. | source or caller |
@@ -65,7 +67,7 @@ The shared VRL does not set them.
 | `http.response.status_code` | HTTP status code. |
 | `url.path` | URL path. |
 | `url.domain` | Request host, for example the envoy `:authority`. |
-| `client.address` | Client IP of an HTTP request. |
+| `client.address` | Client IP of an HTTP request or of a DNS query. |
 | `server.address` | Server host of an application. For example the authentik HTTP `host`. |
 | `source.address` | Source IP of a network event (firewall, SSH). |
 | `destination.address` | Destination IP of a network event. |
@@ -74,8 +76,10 @@ The shared VRL does not set them.
 | `network.transport` | Protocol, for example `tcp`, `udp`. |
 | `user_agent.original` | User agent. |
 | `log.iostream` | `stdout` or `stderr` of a container. |
-| `starforge.duration` | Duration of a request or an event. |
-| `action` | Firewall decision: `allowed` or `blocked`. It does not come from the severity. |
+| `starforge.duration` | Duration of a request or an event, in seconds. |
+| `action` | Firewall or DNS filter decision: `allowed` or `blocked`. It does not come from the severity. |
+| `dns.question.name` | Name in a DNS query. |
+| `starforge.dns.*` | Other fields of a DNS query. See "AdGuard Home query log". |
 | `starforge.firewall.rule` | Firewall rule tag, for example `CUSTOM2_WAN-A-10000`. |
 | `starforge.firewall.rule_description` | Rule description (`DESCR=`). |
 | `starforge.in_interface`, `starforge.out_interface` | Interfaces of a firewall event (`IN=`, `OUT=`). |
@@ -248,6 +252,66 @@ absent gives no field.
 The severity of a firewall row is the syslog priority. The gateway sends
 `notice` for an allowed and for a blocked packet. Use `action` for the
 decision.
+
+## AdGuard Home query log
+
+AdGuard Home on deflector does not write the DNS queries to its container
+log. It appends one JSON object for each query to the file
+`data/querylog.json` in its work volume. The Vector agent on deflector reads
+that file with a `file` source and sets these fields:
+
+| Field | Value |
+|---|---|
+| `host.name` | `deflector` |
+| `starforge.source` | `file` |
+| `service.name` | `adguard` |
+| `starforge.format` | `adguard-querylog` |
+
+`message` is the full record, as AdGuard wrote it. The shared VRL adds the
+fields below. A key that is absent gives no field. The key names are those of
+AdGuard Home v1.0.2 (`internal/querylog/entry.go`).
+
+| Key in the record | Field |
+|---|---|
+| `T` | `timestamp` (the time of the query) |
+| `QH` | `dns.question.name` |
+| `QT`, `QC` | `starforge.dns.question.type`, `starforge.dns.question.class` |
+| `IP` | `client.address` |
+| `CID` | `starforge.dns.client_id` |
+| `CP` | `starforge.dns.client_protocol`. Empty for plain DNS. Other values: `doh`, `dot`, `doq`, `dnscrypt`. |
+| `ECS` | `starforge.dns.ecs` |
+| `Upstream` | `starforge.dns.upstream`. Absent for a blocked query. |
+| `Cached` | `starforge.dns.cached`. AdGuard writes the key only when it is `true`. |
+| `AD` | `starforge.dns.authenticated_data`. AdGuard writes the key only when it is `true`. |
+| `Elapsed` (nanoseconds) | `starforge.duration` (seconds) |
+| `Result.IsFiltered` | `action`: `true` = `blocked`, all other records = `allowed` |
+| `Result.Reason` | `starforge.dns.filter_reason` (number). AdGuard does not write `0`. |
+| `Result.ServiceName` | `starforge.dns.blocked_service` |
+| `Result.Rules[0].Text` | `starforge.dns.filter_rule` |
+| `Result.Rules[0].FilterListID` | `starforge.dns.filter_list_id` |
+| `Answer` (DNS response, base64) | `starforge.dns.response_code`: `NOERROR`, `FORMERR`, `SERVFAIL`, `NXDOMAIN`, `NOTIMP`, `REFUSED`, or the number |
+
+`starforge.dns.filter_reason` values: 1 allow list, 2 error, 3 block list,
+4 safe browsing, 5 parental, 6 invalid, 7 safe search, 8 blocked service,
+9 rewrite, 10 rewrite from the hosts file, 11 rewrite rule.
+
+The row has no severity (`severity_number` = 0). The answer records are not
+decoded. They stay in `message` (`Answer`).
+
+A record with no valid `T` or no `QH`, and a line that is not a JSON object,
+gets `starforge.parse_status` = `malformed`. The row stays, with the time of
+the read.
+
+Notes about the file:
+
+- AdGuard writes the records in batches of `querylog.size_memory` queries.
+  The value on deflector is 100, so a row arrives about 30 seconds after its
+  `timestamp`. The setting is in `AdGuardHome.yaml` in the volume
+  `01-adguard_adguard_conf`, not in this repository.
+- The agent starts at the end of the file when it has no saved read position.
+  After a restart it continues from the saved position.
+- AdGuard renames the file to `querylog.json.1` when the oldest record is
+  older than `querylog.interval`. The agent reads the new file from its start.
 
 ## Use in an app
 

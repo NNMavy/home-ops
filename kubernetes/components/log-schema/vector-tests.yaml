@@ -667,3 +667,195 @@ tests:
               assert!(!exists(."source.address"))
               assert!(!exists(.action))
               assert!(!exists(."starforge.firewall.rule"))
+
+  # AdGuard Home query log. The first three lines are real records of deflector.
+  - name: adguard query from the cache
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: deflector
+          source: file
+          service: adguard
+          starforge.format: adguard-querylog
+          timestamp: "2026-12-15T16:55:00Z"
+          message: "{\"T\":\"2026-11-17T21:50:28.585327731Z\",\"QH\":\"dsmr.codewalker.dev\",\"QT\":\"A\",\"QC\":\"IN\",\"CP\":\"\",\"Upstream\":\"172.16.1.254:53\",\"Answer\":\"3mmBgAABAAEAAAABBGRzbXIKY29kZXdhbGtlcgNkZXYAAAEAAcAMAAEAAQAAAB4ABKwQD3MAACkE0AAAAAAAAA==\",\"IP\":\"172.16.20.10\",\"Result\":{},\"Elapsed\":515300,\"Cached\":true}"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(.message, "{\"T\":\"2026-11-17T21:50:28.585327731Z\",\"QH\":\"dsmr.codewalker.dev\",\"QT\":\"A\",\"QC\":\"IN\",\"CP\":\"\",\"Upstream\":\"172.16.1.254:53\",\"Answer\":\"3mmBgAABAAEAAAABBGRzbXIKY29kZXdhbGtlcgNkZXYAAAEAAcAMAAEAAQAAAB4ABKwQD3MAACkE0AAAAAAAAA==\",\"IP\":\"172.16.20.10\",\"Result\":{},\"Elapsed\":515300,\"Cached\":true}")
+              assert_eq!(.timestamp, t'2026-11-17T21:50:28.585327731Z')
+              assert_eq!(."host.name", "deflector")
+              assert_eq!(."starforge.source", "file")
+              assert_eq!(."service.name", "adguard")
+              assert_eq!(."dns.question.name", "dsmr.codewalker.dev")
+              assert_eq!(."starforge.dns.question.type", "A")
+              assert_eq!(."starforge.dns.question.class", "IN")
+              assert_eq!(."client.address", "172.16.20.10")
+              assert_eq!(."starforge.dns.client_protocol", "")
+              assert_eq!(."starforge.dns.upstream", "172.16.1.254:53")
+              assert_eq!(."starforge.dns.cached", true)
+              assert_eq!(."starforge.duration", 0.0005153)
+              assert_eq!(."starforge.dns.response_code", "NOERROR")
+              assert_eq!(.action, "allowed")
+              assert!(!exists(."starforge.dns.filter_reason"))
+              assert!(!exists(."starforge.dns.filter_rule"))
+              assert!(!exists(."starforge.dns.client_id"))
+              assert_eq!(.severity_number, 0)
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "{\"T\":\"2026-11-17T21:50:28.585327731Z\",\"QH\":\"dsmr.codewalker.dev\",\"QT\":\"A\",\"QC\":\"IN\",\"CP\":\"\",\"Upstream\":\"172.16.1.254:53\",\"Answer\":\"3mmBgAABAAEAAAABBGRzbXIKY29kZXdhbGtlcgNkZXYAAAEAAcAMAAEAAQAAAB4ABKwQD3MAACkE0AAAAAAAAA==\",\"IP\":\"172.16.20.10\",\"Result\":{},\"Elapsed\":515300,\"Cached\":true}")
+              assert_eq!(orig.timestamp, "2026-12-15T16:55:00Z")
+
+  - name: adguard query from the upstream has no cache field
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: deflector
+          source: file
+          service: adguard
+          starforge.format: adguard-querylog
+          timestamp: "2026-12-15T16:55:00Z"
+          message: "{\"T\":\"2026-12-15T16:49:59.148885974Z\",\"QH\":\"www.microsoft.com\",\"QT\":\"A\",\"QC\":\"IN\",\"CP\":\"\",\"Upstream\":\"172.17.0.1:5335\",\"Answer\":\"YLOBgAABAAMAAAAAA3d3dwltaWNyb3NvZnQDY29tAAABAAHADAAFAAEAAAQ1ACMDd3d3CW1pY3Jvc29mdAdjb20tYy0zB2VkZ2VrZXkDbmV0AMAvAAUAAQAAAHcAGQZlMTM2NzgEZHNjYgpha2FtYWllZGdlwE3AXgABAAEAAAA8AAQX0hJn\",\"IP\":\"172.16.20.254\",\"Result\":{},\"Elapsed\":6643830}"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(.timestamp, t'2026-12-15T16:49:59.148885974Z')
+              assert_eq!(."dns.question.name", "www.microsoft.com")
+              assert_eq!(."client.address", "172.16.20.254")
+              assert_eq!(."starforge.dns.upstream", "172.17.0.1:5335")
+              assert_eq!(."starforge.duration", 0.00664383)
+              assert_eq!(."starforge.dns.response_code", "NOERROR")
+              assert_eq!(.action, "allowed")
+              assert!(!exists(."starforge.dns.cached"))
+
+  - name: adguard query that a filter list blocked
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: deflector
+          source: file
+          service: adguard
+          starforge.format: adguard-querylog
+          timestamp: "2026-12-15T16:55:00Z"
+          message: "{\"T\":\"2026-12-15T16:49:59.310171679Z\",\"QH\":\"nrdp.logs.netflix.com\",\"QT\":\"AAAA\",\"QC\":\"IN\",\"CP\":\"\",\"Answer\":\"JuCBgAABAAEAAAAABG5yZHAEbG9ncwduZXRmbGl4A2NvbQAAHAABwAwAHAABAAAACgAQAAAAAAAAAAAAAAAAAAAAAA==\",\"IP\":\"172.16.15.59\",\"Result\":{\"Rules\":[{\"Text\":\"||logs.netflix.com^\",\"FilterListID\":1}],\"Reason\":3,\"IsFiltered\":true},\"Elapsed\":395186}"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(.message, "{\"T\":\"2026-12-15T16:49:59.310171679Z\",\"QH\":\"nrdp.logs.netflix.com\",\"QT\":\"AAAA\",\"QC\":\"IN\",\"CP\":\"\",\"Answer\":\"JuCBgAABAAEAAAAABG5yZHAEbG9ncwduZXRmbGl4A2NvbQAAHAABwAwAHAABAAAACgAQAAAAAAAAAAAAAAAAAAAAAA==\",\"IP\":\"172.16.15.59\",\"Result\":{\"Rules\":[{\"Text\":\"||logs.netflix.com^\",\"FilterListID\":1}],\"Reason\":3,\"IsFiltered\":true},\"Elapsed\":395186}")
+              assert_eq!(."dns.question.name", "nrdp.logs.netflix.com")
+              assert_eq!(."starforge.dns.question.type", "AAAA")
+              assert_eq!(."client.address", "172.16.15.59")
+              assert_eq!(.action, "blocked")
+              assert_eq!(."starforge.dns.filter_reason", 3)
+              assert_eq!(."starforge.dns.filter_rule", "||logs.netflix.com^")
+              assert_eq!(."starforge.dns.filter_list_id", 1)
+              assert_eq!(."starforge.dns.response_code", "NOERROR")
+              assert_eq!(."starforge.duration", 0.000395186)
+              assert!(!exists(."starforge.dns.upstream"))
+
+  - name: adguard query with NXDOMAIN, a client id and a blocked service
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: deflector
+          source: file
+          service: adguard
+          starforge.format: adguard-querylog
+          timestamp: "2026-12-15T16:55:00Z"
+          message: "{\"T\":\"2026-12-15T17:00:00.000000001Z\",\"QH\":\"no.such.example\",\"QT\":\"A\",\"QC\":\"IN\",\"CID\":\"phone\",\"CP\":\"dot\",\"Answer\":\"EjSBgwABAAAAAAAA\",\"IP\":\"2001:db8::1\",\"Result\":{\"Reason\":8,\"IsFiltered\":true,\"ServiceName\":\"tiktok\"},\"Elapsed\":1000000000,\"AD\":true}"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."starforge.dns.response_code", "NXDOMAIN")
+              assert_eq!(."starforge.dns.client_id", "phone")
+              assert_eq!(."starforge.dns.client_protocol", "dot")
+              assert_eq!(."client.address", "2001:db8::1")
+              assert_eq!(.action, "blocked")
+              assert_eq!(."starforge.dns.filter_reason", 8)
+              assert_eq!(."starforge.dns.blocked_service", "tiktok")
+              assert_eq!(."starforge.dns.authenticated_data", true)
+              assert_eq!(."starforge.duration", 1.0)
+              assert!(!exists(."starforge.dns.filter_rule"))
+
+  - name: adguard line that is cut is malformed and stays
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: deflector
+          source: file
+          service: adguard
+          starforge.format: adguard-querylog
+          timestamp: "2026-12-15T16:55:00Z"
+          message: "{\"T\":\"2026-11-1"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "{\"T\":\"2026-11-1")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(.parse_error, "line is not a JSON object")
+              # The test input sets `timestamp` as a string. It stays as received.
+              assert_eq!(.timestamp, "2026-12-15T16:55:00Z")
+              assert!(!exists(."dns.question.name"))
+              assert!(!exists(.action))
+
+  - name: adguard record with a bad time and bad value types is malformed and stays
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: deflector
+          source: file
+          service: adguard
+          starforge.format: adguard-querylog
+          timestamp: "2026-12-15T16:55:00Z"
+          message: "{\"T\":\"yesterday\",\"QH\":\"a.example\",\"Answer\":\"!!!!!!!!\",\"Result\":\"x\",\"Elapsed\":\"fast\"}"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "{\"T\":\"yesterday\",\"QH\":\"a.example\",\"Answer\":\"!!!!!!!!\",\"Result\":\"x\",\"Elapsed\":\"fast\"}")
+              assert_eq!(."starforge.parse_status", "malformed")
+              # The test input sets `timestamp` as a string. It stays as received.
+              assert_eq!(.timestamp, "2026-12-15T16:55:00Z")
+              assert_eq!(."dns.question.name", "a.example")
+              assert!(!exists(.action))
+              assert!(!exists(."starforge.duration"))
+              assert!(!exists(."starforge.dns.response_code"))
+
+  - name: json line with no adguard format gets no dns fields
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          host: deflector
+          source: docker
+          service: adguard
+          message: "{\"T\":\"2026-12-15T16:49:59.310171679Z\",\"QH\":\"nrdp.logs.netflix.com\",\"QT\":\"AAAA\",\"QC\":\"IN\",\"CP\":\"\",\"Answer\":\"JuCBgAABAAEAAAAABG5yZHAEbG9ncwduZXRmbGl4A2NvbQAAHAABwAwAHAABAAAACgAQAAAAAAAAAAAAAAAAAAAAAA==\",\"IP\":\"172.16.15.59\",\"Result\":{\"Rules\":[{\"Text\":\"||logs.netflix.com^\",\"FilterListID\":1}],\"Reason\":3,\"IsFiltered\":true},\"Elapsed\":395186}"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(."dns.question.name"))
+              assert!(!exists(.action))
+              assert!(!exists(."client.address"))

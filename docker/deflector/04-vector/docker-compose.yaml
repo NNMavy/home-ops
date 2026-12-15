@@ -15,7 +15,14 @@ services:
       - /run/log/journal:/run/log/journal:ro
       - /etc/machine-id:/etc/machine-id:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Work directory of AdGuard Home, for the DNS query log (data/querylog.json).
+      - adguard-work:/adguard-work:ro
       - vector-data:/var/lib/vector
 
 volumes:
   vector-data:
+  # The volume of the stack 01-adguard. That stack makes it. This stack only
+  # reads it.
+  adguard-work:
+    name: 01-adguard_adguard_data
+    external: true

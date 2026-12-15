@@ -305,6 +305,35 @@ tests:
               assert_eq!(."service.name", "unknown")
               assert_eq!(.message, "hello")
 
+  # The agent on deflector sends the AdGuard Home query log with a format.
+  - name: agent event with an adguard query gets the dns fields and the query time
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: deflector
+          source: file
+          service: adguard
+          starforge.format: adguard-querylog
+          file: /adguard-work/data/querylog.json
+          message: '{"T":"2026-12-15T16:49:59.310171679Z","QH":"nrdp.logs.netflix.com","QT":"AAAA","QC":"IN","CP":"","Answer":"JuCBgAABAAEAAAAABG5yZHAEbG9ncwduZXRmbGl4A2NvbQAAHAABwAwAHAABAAAACgAQAAAAAAAAAAAAAAAAAAAAAA==","IP":"172.16.15.59","Result":{"Rules":[{"Text":"||logs.netflix.com^","FilterListID":1}],"Reason":3,"IsFiltered":true},"Elapsed":395186}'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "deflector")
+              assert_eq!(."starforge.source", "file")
+              assert_eq!(."service.name", "adguard")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(.timestamp, t'2026-12-15T16:49:59.310171679Z')
+              assert_eq!(."dns.question.name", "nrdp.logs.netflix.com")
+              assert_eq!(."client.address", "172.16.15.59")
+              assert_eq!(.action, "blocked")
+              assert_eq!(.message, "{\"T\":\"2026-12-15T16:49:59.310171679Z\",\"QH\":\"nrdp.logs.netflix.com\",\"QT\":\"AAAA\",\"QC\":\"IN\",\"CP\":\"\",\"Answer\":\"JuCBgAABAAEAAAAABG5yZHAEbG9ncwduZXRmbGl4A2NvbQAAHAABwAwAHAABAAAACgAQAAAAAAAAAAAAAAAAAAAAAA==\",\"IP\":\"172.16.15.59\",\"Result\":{\"Rules\":[{\"Text\":\"||logs.netflix.com^\",\"FilterListID\":1}],\"Reason\":3,\"IsFiltered\":true},\"Elapsed\":395186}")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+
   # One case per source path: `log.record.original` and `severity_number`.
   - name: talos service log keeps the raw line and maps the level
     inputs:
