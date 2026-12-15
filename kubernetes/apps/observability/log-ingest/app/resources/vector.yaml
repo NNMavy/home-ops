@@ -104,9 +104,12 @@ transforms:
       .service = if exists(."talos-service") { to_string(."talos-service") ?? "unknown" } else { "unknown" }
       .level = if exists(."talos-level") { to_string(."talos-level") ?? "info" } else { "info" }
       .message = if exists(.msg) { to_string(.msg) ?? raw } else { raw }
+      # `starforge.time_source` tells if the row time is the event time (#1395).
+      ."starforge.time_source" = "receipt"
       ts, err = parse_timestamp(."talos-time", "%+")
       if err == null {
         .timestamp = ts
+        ."starforge.time_source" = "event"
       }
 
   # Talos kernel log (KmsgLogConfig): {clock, facility, msg, priority, seq,
@@ -137,9 +140,12 @@ transforms:
       .service = "kernel"
       .level = if exists(."talos-level") { to_string(."talos-level") ?? "info" } else { "info" }
       .message = if exists(.msg) { to_string(.msg) ?? raw } else { raw }
+      # `starforge.time_source` tells if the row time is the event time (#1395).
+      ."starforge.time_source" = "receipt"
       ts, err = parse_timestamp(."talos-time", "%+")
       if err == null {
         .timestamp = ts
+        ."starforge.time_source" = "event"
       }
 
   # Syslog (RFC 5424 and RFC 3164) and UniFi CEF. `message` stays the full
@@ -159,8 +165,11 @@ transforms:
       .source = "syslog"
 
       host = null
+      # `readable` is true if one of the parsers below read the header.
+      readable = false
       parsed, err = parse_syslog(raw)
       if err == null {
+        readable = true
         sh = string(parsed.hostname) ?? ""
         if sh != "" {
           # Keep an IP address whole. Cut a DNS name to the first label.
@@ -216,6 +225,7 @@ transforms:
         # device identity, so it goes to `syslog_hostname` only, not to `host`.
         dm, derr = parse_regex(raw, r'^(?s)(?:<\d{1,3}>)?(?P<name>[^\s:\[\]]{1,63}) (?P<mac>[0-9A-Fa-f]{12}),(?P<model>[A-Za-z0-9_]{1,32})-(?P<fw>\d[0-9.+]{0,31}): (?:(?P<tag>[A-Za-z0-9_-]{1,32}): )?(?P<msg>.*)$')
         if derr == null {
+          readable = true
           .syslog_hostname = dm.name
           ."starforge.device.mac" = dm.mac
           ."starforge.device.model" = dm.model
@@ -259,6 +269,15 @@ transforms:
         ."starforge.format" = "cef"
       } else if match(raw, r'^(?:<\d+>)?(?:[A-Z][a-z]{2} +\d+ [\d:]+ (?:[^\s:\[\]]+ ){1,2})?\[[A-Za-z0-9_]+-[A-Z]-\d+\] ') && contains(raw, " SRC=") && contains(raw, " DST=") {
         ."starforge.format" = "unifi-firewall"
+      }
+
+      # Parse status (#1395). A line with a format keeps the status that
+      # normalize.vrl gives it (`unsupported` or the result of the format
+      # parser). A line with no format is `ok` if a header parser read it. If
+      # no parser read it, the line is `unsupported`: it is text that this
+      # receiver has no parser for. The row stays as received.
+      if is_null(."starforge.format") {
+        ."starforge.parse_status" = if readable { "ok" } else { "unsupported" }
       }
 
       # Trust: the sender IP decides, not the payload. Only a trusted sender
@@ -332,6 +351,53 @@ transforms:
           host: '{{ "host.name" }}'
           source: '{{ "starforge.source" }}'
 
+  # Parser outcome and field coverage (#1395). This transform reads the rows
+  # after `normalize` and only makes the metric fields `m_*`. The sink does
+  # not read it, so the stored rows have no `m_*` field. The labels are
+  # bounded: source, format, status and four true/false flags. The labels
+  # never have a message, an IP address or a request ID.
+  metric_fields:
+    type: remap
+    inputs: [normalize]
+    source: |
+      .m_one = 1
+      .m_source = string(."starforge.source") ?? "unknown"
+      .m_format = string(."starforge.format") ?? "none"
+      .m_status = string(."starforge.parse_status") ?? "unknown"
+      host = string(."host.name") ?? ""
+      .m_has_host = to_string(host != "" && host != "unknown")
+      service = string(."service.name") ?? ""
+      .m_has_service = to_string(service != "" && service != "unknown")
+      # The row time is the event time unless the receipt time was used.
+      # `true`: the row time is the event time. `false`: the receipt time.
+      # `unknown`: the row has no `starforge.time_source` (agent and journal
+      # rows). Their time comes from the sender, and the sender gives no
+      # provenance. The label does not claim more than the row says.
+      ts_src = string(."starforge.time_source") ?? ""
+      .m_has_event_time = if ts_src == "event" { "true" } else if ts_src == "receipt" { "false" } else { "unknown" }
+      .m_has_severity = to_string((int(.severity_number) ?? 0) > 0)
+
+  parse_metric:
+    type: log_to_metric
+    inputs: [metric_fields]
+    metrics:
+      - type: counter
+        field: m_one
+        name: log_parse_events_total
+        tags:
+          source: '{{ m_source }}'
+          format: '{{ m_format }}'
+          status: '{{ m_status }}'
+      - type: counter
+        field: m_one
+        name: log_field_coverage_events_total
+        tags:
+          source: '{{ m_source }}'
+          has_host: '{{ m_has_host }}'
+          has_service: '{{ m_has_service }}'
+          has_event_time: '{{ m_has_event_time }}'
+          has_severity: '{{ m_has_severity }}'
+
 sinks:
   victoria_logs:
     type: http
@@ -350,7 +416,7 @@ sinks:
       timeout_secs: 5
   prometheus:
     type: prometheus_exporter
-    inputs: [events_metric, vector_metrics]
+    inputs: [events_metric, parse_metric, vector_metrics]
     address: 0.0.0.0:9598
     # Keep a silent host visible for one hour. After that its series goes
     # absent, and the LogSourceSilent alert uses absent() for that case.

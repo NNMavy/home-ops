@@ -1700,3 +1700,179 @@ tests:
               assert_eq!(."user_agent.original", "curl/8.0")
               assert_eq!(.timestamp, t'2026-12-15T09:07:47Z')
               assert_eq!(."starforge.parse_status", "ok")
+
+  # Parser outcome and field coverage metrics (#1395). Vector passes an
+  # `extract_from` condition if one event matches. So each metric has its own
+  # output with one boolean expression that names the metric. Each test also
+  # checks that the stored row has no `m_*` field.
+
+  - name: metric valid json talos row
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.11
+          message: '{"msg":"x","talos-level":"info","talos-service":"machined","talos-time":"2021-11-10T10:48:49Z"}'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "talos", "format": "none", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "talos", "has_host": "true", "has_service": "true", "has_event_time": "true", "has_severity": "true"} && .counter.value == 1.0
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "ok"
+
+  - name: metric invalid json talos row
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.11
+          message: 'not json at all'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "talos", "format": "none", "status": "malformed"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "talos", "has_host": "true", "has_service": "false", "has_event_time": "false", "has_severity": "true"} && .counter.value == 1.0
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "malformed"
+
+  - name: metric valid cef row
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.254
+          message: '<14>CEF:0|Ubiquiti|UniFi Network|9.0.1|admin_access|Admin Access|1|src=1.2.3.4'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "unifi-cef", "format": "cef", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "unifi-cef", "has_host": "true", "has_service": "true", "has_event_time": "false", "has_severity": "true"} && .counter.value == 1.0
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "ok"
+
+  - name: metric switch line with no time
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.202
+          message: '<14>officesw01 0123456789ab,USW_FLEX_MINI-2.1.6.762: ND: Setup jumbo frame ... done'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "syslog", "format": "none", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "syslog", "has_host": "true", "has_service": "true", "has_event_time": "false", "has_severity": "true"} && .counter.value == 1.0
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "ok"
+
+  - name: metric unsupported text
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 10.9.9.9
+          message: 'hello world'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "syslog", "format": "none", "status": "unsupported"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "syslog", "has_host": "true", "has_service": "false", "has_event_time": "false", "has_severity": "false"} && .counter.value == 1.0
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "unsupported"
+
+  - name: metric cef from untrusted sender is unsupported
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 10.9.9.9
+          message: '<14>CEF:0|Ubiquiti|UniFi Network|9.0.1|x|X|1|src=1.2.3.4'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "syslog", "format": "cef", "status": "unsupported"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "syslog", "has_host": "true", "has_service": "false", "has_event_time": "false", "has_severity": "true"} && .counter.value == 1.0
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "unsupported"
+
+  - name: metric agent row with no time provenance has unknown event time
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: sshd
+          PRIORITY: '6'
+          message: 'hello'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "journald", "format": "none", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "journald", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "true"} && .counter.value == 1.0
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "ok"
