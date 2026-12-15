@@ -1422,3 +1422,119 @@ tests:
               assert!(!exists(."http.request.method"))
               assert!(!exists(."client.address"))
               assert_eq!(.timestamp, "2026-12-15T16:55:00Z")
+
+  # Application severity header in a journal message (HAOS Frigate shape):
+  # timestamp, bracketed local time, logger name, upper-case level word, colon.
+  # The header level must map to severity_number before the journal PRIORITY
+  # fallback. Sanitized header text; the message body stays unchanged. The file
+  # mostly uses double quotes, so message and PRIORITY values use double quotes.
+  - name: journal Frigate ERROR header beats PRIORITY 6
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026-12-15 19:19:13.997496309  [2026-12-15 20:19:13] frigate.video.ffmpeg           ERROR   : [ WARN  ] [detector: ON]"
+          host: haos
+          source: journald
+          service: app_ccab4aaf_frigate
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.PRIORITY, "6")
+              assert!(ends_with(string!(.message), "ERROR   :"))
+              assert!(is_timestamp(."starforge.receipt_time"))
+  - name: journal Frigate INFO header beats PRIORITY 6
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026-12-15 19:20:01.000000000  [2026-12-15 20:20:01] frigate.recording        INFO    : saved clip"
+          host: haos
+          source: journald
+          service: app_ccab4aaf_frigate
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.severity_number, 9)
+  - name: journal message text with an ERROR word keeps the PRIORITY fallback
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "clip ERROR not found in the recording path"
+          host: haos
+          source: journald
+          service: app_ccab4aaf_frigate
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "6")
+              assert_eq!(.severity_number, 9)
+              assert!(ends_with(string!(.message), "clip ERROR not found in the recording path"))
+  - name: journal entry with invalid PRIORITY and no header gets no severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "usb 1-1: new device"
+          host: haos
+          source: journald
+          service: kernel
+          PRIORITY: "8"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert_eq!(.PRIORITY, "8")
+  - name: journal entry with explicit structured level beats header and PRIORITY
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026-12-15 19:21:00.000000000  [2026-12-15 20:21:00] frigate.video.ffmpeg           INFO    : explicit structured level"
+          host: haos
+          source: journald
+          service: app_ccab4aaf_frigate
+          PRIORITY: "6"
+          level: warn
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "warn")
+              assert_eq!(.severity_text, "warn")
+              assert_eq!(.severity_number, 13)
+  - name: plain kernel journal message keeps the PRIORITY fallback
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "usb 1-1: New USB device found, idVendor=0000, idProduct=0000"
+          host: haos
+          source: journald
+          service: kernel
+          PRIORITY: "4"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "4")
+              assert_eq!(.severity_number, 13)
+              assert!(ends_with(string!(.message), "usb 1-1: New USB device found, idVendor=0000, idProduct=0000"))
