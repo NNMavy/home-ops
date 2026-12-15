@@ -161,7 +161,7 @@ transforms:
       if host == null {
         ips = {
           "172.16.20.2": "holocron",
-          "172.16.1.254": "unifi",
+          "172.16.50.254": "unifi",
         }
         host = get(ips, [ip]) ?? null
         if host == null {
@@ -173,7 +173,9 @@ transforms:
       # UniFi CEF: classify by the sender IP only. The payload does not decide:
       # a CEF header from any other sender stays a plain syslog row, keeps its
       # own host and is not parsed as CEF. Add a trusted CEF sender here.
-      unifi_senders = ["172.16.1.254"]
+      # The gateway sends from its address in the VLAN of the receiver (k8s,
+      # 172.16.50.254), not from its address in the Default network.
+      unifi_senders = ["172.16.50.254"]
       if includes(unifi_senders, ip) {
         .source = "unifi-cef"
         .host = "unifi"
