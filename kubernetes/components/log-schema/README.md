@@ -167,6 +167,12 @@ The first present source field wins, in this order: `level`, `severity`,
 `PRIORITY`, `lvl`, `log.level`. The source field stays in the row.
 `PRIORITY` is read as a number from 0 to 7. A pino number must be exact.
 
+A journald row from a Vector agent (leia, deflector, the HAOS add-on) has
+`PRIORITY` and no `level`. The `agents` transform of log-ingest sets `level`
+from `PRIORITY` (0 `emerg` ... 7 `debug`), the same names as the hyperdrive
+journal. It does this only if the row has no application severity field. A
+missing or invalid `PRIORITY` sets no `level`. `PRIORITY` stays in the row.
+
 The klog parser (#1388-#1397) must set `level` to the letter. The shared VRL
 then maps it.
 

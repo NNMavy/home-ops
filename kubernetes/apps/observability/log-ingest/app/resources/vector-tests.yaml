@@ -437,8 +437,480 @@ tests:
               assert_eq!(orig.message, "Failed password")
               assert!(!exists(orig."log.record.original"))
               assert_eq!(."host.name", "leia")
-              assert_eq!(.severity_text, "3")
+              assert!(!exists(orig.level))
+              assert_eq!(.PRIORITY, "3")
+              assert_eq!(.level, "err")
+              assert_eq!(.severity_text, "err")
               assert_eq!(.severity_number, 17)
+
+  # Journal severity (#1393). `level` comes from PRIORITY 0-7 for a journald
+  # entry that has no application severity.
+  - name: journal PRIORITY 0 sets level emerg
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '0'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "emerg")
+              assert_eq!(.severity_number, 24)
+              assert_eq!(.PRIORITY, "0")
+              assert_eq!(.message, "a journal line")
+  - name: journal PRIORITY 1 sets level alert
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '1'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "alert")
+              assert_eq!(.severity_number, 23)
+              assert_eq!(.PRIORITY, "1")
+              assert_eq!(.message, "a journal line")
+  - name: journal PRIORITY 2 sets level crit
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '2'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "crit")
+              assert_eq!(.severity_number, 22)
+              assert_eq!(.PRIORITY, "2")
+              assert_eq!(.message, "a journal line")
+  - name: journal PRIORITY 3 sets level err
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '3'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "err")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.PRIORITY, "3")
+              assert_eq!(.message, "a journal line")
+  - name: journal PRIORITY 4 sets level warning
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '4'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "warning")
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.PRIORITY, "4")
+              assert_eq!(.message, "a journal line")
+  - name: journal PRIORITY 5 sets level notice
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '5'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "notice")
+              assert_eq!(.severity_number, 10)
+              assert_eq!(.PRIORITY, "5")
+              assert_eq!(.message, "a journal line")
+  - name: journal PRIORITY 6 sets level info
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '6'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.PRIORITY, "6")
+              assert_eq!(.message, "a journal line")
+  - name: journal PRIORITY 7 sets level debug
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '7'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "debug")
+              assert_eq!(.severity_number, 5)
+              assert_eq!(.PRIORITY, "7")
+              assert_eq!(.message, "a journal line")
+  - name: journal integer PRIORITY sets level
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: 4
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "warning")
+              assert_eq!(.severity_number, 13)
+  - name: journal without PRIORITY gets no level and no info
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+  - name: journal invalid PRIORITY '8' gets no level
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '8'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.PRIORITY, "8")
+  - name: journal invalid PRIORITY '-1' gets no level
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '-1'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.PRIORITY, "-1")
+  - name: journal invalid PRIORITY abc gets no level
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: abc
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.PRIORITY, "abc")
+  - name: journal invalid PRIORITY '' gets no level
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: ''
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.PRIORITY, "")
+  - name: journal invalid PRIORITY '3.5' gets no level
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '3.5'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.PRIORITY, "3.5")
+  - name: journal entry with an application severity keeps it
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '6'
+          level: error
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "error")
+              assert_eq!(.severity_number, 17)
+  - name: journal entry with a severity field is not changed by PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: ssh.service
+          message: a journal line
+          PRIORITY: '6'
+          severity: warn
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.severity_text, "warn")
+              assert_eq!(.severity_number, 13)
+  - name: journal entry with a null level field is not changed by PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '3'
+          level: null
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(is_null(.level))
+              assert!(is_string(.PRIORITY))
+              assert_eq!(.PRIORITY, "3")
+  - name: journal entry with a null severity field is not changed by PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '3'
+          severity: null
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert!(is_string(.PRIORITY))
+              assert_eq!(.PRIORITY, "3")
+              assert!(exists(.severity))
+  - name: journal entry with a null lvl field is not changed by PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '3'
+          lvl: null
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert!(is_string(.PRIORITY))
+              assert_eq!(.PRIORITY, "3")
+              assert!(exists(.lvl))
+  - name: journal entry with a null log.level field is not changed by PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '3'
+          "log.level": null
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert!(is_string(.PRIORITY))
+              assert_eq!(.PRIORITY, "3")
+              assert!(exists(.log.level))
+  - name: docker agent event with PRIORITY gets no level
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: docker
+          service: web
+          message: x
+          PRIORITY: '3'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+
+  - name: journal kernel sample on haos gets the level of hyperdrive
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: haos
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '4'
+          _TRANSPORT: kernel
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "warning")
+              assert_eq!(.severity_number, 13)
+  - name: journal system unit sample on leia gets the level of hyperdrive
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: leia
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '3'
+          _TRANSPORT: journal
+          _SYSTEMD_UNIT: ssh.service
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "err")
+              assert_eq!(.severity_number, 17)
+  - name: journal container sample on deflector gets the level of hyperdrive
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: deflector
+          source: journald
+          service: x
+          message: sample
+          PRIORITY: '6'
+          _TRANSPORT: journal
+          SYSLOG_IDENTIFIER: adguard
+          CONTAINER_NAME: adguard
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "info")
+              assert_eq!(.severity_number, 9)
 
   # UniFi gateway formats (#1388). The sender IP gives the trust. The payload
   # gives the format. Real line shapes from VictoriaLogs.
