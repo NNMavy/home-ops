@@ -105,9 +105,10 @@ spec:
           annotations:
             summary: Host holocron sent no logs for 30 minutes
             description: >-
-              Transport: the Docker syslog driver on holocron (172.16.20.2) over UDP 514. First
-              check: on holocron, run `docker ps` and check that the containers still use the
-              syslog log driver. Check that UDP 514 to 172.16.50.104 is open.
+              Transport: the Vector agent on holocron (172.16.20.2) over TCP 6000 for the
+              container logs, and TrueNAS remote syslog over UDP 514 for the system logs. First
+              check: on holocron, run `docker ps` and `docker logs` for the Vector agent. Look
+              for connection errors to 172.16.50.104:6000.
           expr: |
             (sum(increase(log_ingest_events_total{host="holocron"}[30m])) == 0 or absent(log_ingest_events_total{host="holocron"})) and on() (sum(up{job="log-ingest"}) > 0)
           for: 30m
