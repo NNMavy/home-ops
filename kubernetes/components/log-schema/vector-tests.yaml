@@ -1,0 +1,396 @@
+---
+# Unit tests for normalize.vrl. Not mounted in a pod. Run from this directory
+# with a Vector binary of the same version as the image:
+#   vector validate --no-environment test-pipeline.yaml
+#   vector test test-pipeline.yaml vector-tests.yaml
+# The tests live here and not in each pipeline, because `vector test` loads one
+# config. `test-pipeline.yaml` loads `normalize.vrl` with `file:`, as each app
+# does. One test file then covers all apps.
+tests:
+  - name: authentik host conflict on a pod
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '{"event":"http request","host":"authentik.codewalker.dev","level":"info"}'
+          host: authentik.codewalker.dev
+          level: info
+          kubernetes:
+            pod_node_name: k8s-1
+            pod_name: authentik-server-abc
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."server.address", "authentik.codewalker.dev")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(."k8s.node.name", "k8s-1")
+              assert!(!exists(.host))
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.level, "info")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(exists(."starforge.receipt_time"))
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.host, "authentik.codewalker.dev")
+              assert_eq!(orig.message, "{\"event\":\"http request\",\"host\":\"authentik.codewalker.dev\",\"level\":\"info\"}")
+
+  - name: infrastructure fields move without a value change
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: kernel line
+          host: leia
+          source: journald
+          service: docker.service
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "leia")
+              assert_eq!(."starforge.source", "journald")
+              assert_eq!(."service.name", "docker.service")
+              assert!(!exists(.host))
+              assert!(!exists(.source))
+              assert!(!exists(.service))
+              assert!(!exists(."k8s.node.name"))
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+
+  - name: envoy row with no message
+    inputs:
+      - insert_at: normalize
+        type: vrl
+        source: |
+          .":authority" = "app.codewalker.dev"
+          .method = "GET"
+          .response_code = 503
+          .kubernetes.pod_node_name = "k8s-2"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "k8s-2")
+              assert_eq!(.response_code, 503)
+              assert_eq!(.":authority", "app.codewalker.dev")
+              assert!(!exists(.message))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(."starforge.parse_status", "ok")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.response_code, 503)
+
+  - name: journald PRIORITY 0 to 7 and absent
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields: {message: p0, PRIORITY: "0"}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: p1, PRIORITY: "1"}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: p2, PRIORITY: "2"}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: p3, PRIORITY: "3"}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: p4, PRIORITY: "4"}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: p5, PRIORITY: "5"}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: p6, PRIORITY: "6"}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: p7, PRIORITY: "7"}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: p8, PRIORITY: "8"}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: none}
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              expect = {"p0": 24, "p1": 23, "p2": 22, "p3": 17, "p4": 13, "p5": 10, "p6": 9, "p7": 5, "p8": 0, "none": 0}
+              m = string!(.message)
+              assert_eq!(.severity_number, get!(expect, [m]), "severity_number for " + m)
+              if m == "none" {
+                assert!(!exists(.severity_text))
+              } else {
+                assert_eq!(.severity_text, string!(.PRIORITY))
+              }
+
+  - name: pino numeric levels 10 to 60 and unknown 35
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields: {message: n10, level: 10}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: n20, level: 20}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: n30, level: 30}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: n40, level: 40}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: n50, level: 50}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: n60, level: 60}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: n35, level: 35}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: s30, level: "30"}
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              expect = {"n10": 1, "n20": 5, "n30": 9, "n40": 13, "n50": 17, "n60": 21, "n35": 0, "s30": 9}
+              m = string!(.message)
+              assert_eq!(.severity_number, get!(expect, [m]), "severity_number for " + m)
+              assert_eq!(.severity_text, .level, "severity_text equals the source value")
+
+  - name: text levels
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields: {message: t1, level: ERROR}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: t2, level: warn}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: t3, level: Warning}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: t4, severity: INFO}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: t5, lvl: debug}
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: t6
+          log: {level: FATAL}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: t7, level: trace}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: t8, level: err}
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              expect = {"t1": 17, "t2": 13, "t3": 13, "t4": 9, "t5": 5, "t6": 21, "t7": 1, "t8": 17}
+              text = {"t1": "ERROR", "t2": "warn", "t3": "Warning", "t4": "INFO", "t5": "debug", "t6": "FATAL", "t7": "trace", "t8": "err"}
+              m = string!(.message)
+              assert_eq!(.severity_number, get!(expect, [m]), "severity_number for " + m)
+              assert_eq!(.severity_text, get!(text, [m]), "severity_text for " + m)
+
+  - name: first present severity field wins and the source field stays
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: both
+          level: error
+          severity: info
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "error")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.level, "error")
+              assert_eq!(.severity, "info")
+
+  - name: unknown level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields: {message: odd, level: loud}
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "loud")
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.level, "loud")
+
+  - name: malformed JSON line is kept
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: '{"a": 1, "b":'
+          starforge.format: json
+          host: haos
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "{\"a\": 1, \"b\":")
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(."host.name", "haos")
+              assert_eq!(.severity_number, 0)
+              assert!(exists(."log.record.original"))
+
+  - name: caller parse_error gives malformed
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: not json
+          parse_error: expected value at line 1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(.parse_error, "expected value at line 1")
+
+  - name: format with no parser is unsupported and a valid JSON line is ok
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields: {message: x, starforge.format: cef}
+      - insert_at: normalize
+        type: log
+        log_fields: {message: '{"a":1}', starforge.format: json}
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              if .message == "x" {
+                assert_eq!(."starforge.parse_status", "unsupported")
+              } else {
+                assert_eq!(."starforge.parse_status", "ok")
+              }
+
+  - name: caller values are kept
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: raw line from socket
+          host: unifi
+          "log.record.original": raw line from socket
+          starforge.receipt_time: "2026-12-15T10:00:00Z"
+          starforge.parse_status: ok
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.log.record.original, "raw line from socket")
+              assert_eq!(.starforge.receipt_time, "2026-12-15T10:00:00Z")
+              assert_eq!(.starforge.parse_status, "ok")
+              assert!(!exists(."starforge.receipt_time"))
+              assert!(!exists(."starforge.parse_status"))
+              assert_eq!(."host.name", "unifi")
+
+  - name: line near 1 MiB is not dropped or cut
+    inputs:
+      - insert_at: normalize
+        type: vrl
+        source: |
+          s = "xxxxxxxxxxxxxxxx"
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          s = s + s
+          .message = "start-" + s + "-end"
+          .host = "k8s-big"
+          .level = "info"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(length(string!(.message)), 1048586)
+              assert!(starts_with(string!(.message), "start-"))
+              assert!(ends_with(string!(.message), "-end"))
+              assert_eq!(."host.name", "k8s-big")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+              # VictoriaLogs -insert.maxLineSizeBytes default: 262144 (256 KiB).
+              # The row is above the limit. VictoriaLogs rejects it. The
+              # normalization keeps it so the sink metrics show the loss.
+              assert!(length(encode_json(.)) > 262144)
+
+  - name: every input value is still present byte for byte
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "line with \"quotes\", tab\t, unicode é 日本 and a trailing space "
+          host: authentik.codewalker.dev
+          source: pod
+          service: server
+          level: Warning
+          PRIORITY: "4"
+          status: 200
+          ratio: 0.5
+          flag: true
+          nested:
+            a: "x y"
+            b: [1, 2, 3]
+          kubernetes:
+            pod_node_name: k8s-0
+            pod_name: p
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              orig = parse_json!(string!(."log.record.original"))
+              # Each input field is in `log.record.original` unchanged, and is
+              # also in the output under its old name or its new name.
+              assert_eq!(orig.message, .message)
+              assert_eq!(orig.host, ."server.address")
+              assert_eq!(orig.source, ."starforge.source")
+              assert_eq!(orig.service, ."service.name")
+              assert_eq!(orig.level, .level)
+              assert_eq!(orig.PRIORITY, .PRIORITY)
+              assert_eq!(orig.status, .status)
+              assert_eq!(orig.ratio, .ratio)
+              assert_eq!(orig.flag, .flag)
+              assert_eq!(orig.nested, .nested)
+              assert_eq!(orig.kubernetes, .kubernetes)
+              assert_eq!(.message, "line with \"quotes\", tab\t, unicode é 日本 and a trailing space ")
+              assert_eq!(.nested.b, [1, 2, 3])
+              assert_eq!(.status, 200)

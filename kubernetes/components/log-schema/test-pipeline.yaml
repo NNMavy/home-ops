@@ -1,0 +1,20 @@
+---
+# Test-only config for normalize.vrl. Not mounted in a pod. Run from this
+# directory with a Vector binary of the same version as the image:
+#   vector validate --no-environment test-pipeline.yaml
+#   vector test test-pipeline.yaml vector-tests.yaml
+# The apps load the same `normalize.vrl` through the ConfigMap `log-schema-vrl`.
+sources:
+  in:
+    type: stdin
+transforms:
+  normalize:
+    type: remap
+    inputs: [in]
+    file: ./normalize.vrl
+    drop_on_error: false
+    drop_on_abort: false
+sinks:
+  out:
+    type: blackhole
+    inputs: [normalize]

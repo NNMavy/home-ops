@@ -1,0 +1,143 @@
+# Shared log normalization for VictoriaLogs rows (issue #1387).
+#
+# One copy of this file is used by the pod DaemonSet, log-ingest and
+# hyperdrive-journal. Include the component `kubernetes/components/log-schema`
+# and load the file with `remap` and `file:`. Set `drop_on_error: false` and
+# `drop_on_abort: false` on the transform.
+#
+# Rules:
+#   - The file renames and moves fields. It never changes or removes a value.
+#   - The file never aborts and never drops an event.
+#   - New names are flat keys with dots, for example `."host.name"`.
+#     VictoriaLogs stores a nested object and a flat dotted key under the
+#     same field name. A flat key cannot overwrite a non-object parent
+#     (for example a string field `log`).
+#   - Each target is set only if it is absent. Exception: `host.name` and
+#     `k8s.node.name` of a pod event always come from the node name.
+#
+# Order: a original copy, b identity fields, c severity, d receipt time and
+# parse status, e format parsers (empty).
+
+# --- a. Original copy ---------------------------------------------------------
+# A caller can set `log.record.original` first (for example the raw line of a
+# socket source). Then keep that value.
+if !exists(."log.record.original") && !exists(.log.record.original) {
+  ."log.record.original" = encode_json(.)
+}
+
+# --- b. Identity fields -------------------------------------------------------
+node = .kubernetes.pod_node_name
+if !is_null(node) {
+  # Pod event. An existing `host` is an application value (for example the
+  # HTTP host of authentik). It moves to `server.address`.
+  if exists(.host) && !exists(."server.address") {
+    ."server.address" = del(.host)
+  }
+  ."host.name" = node
+  ."k8s.node.name" = node
+} else if exists(.host) && !exists(."host.name") {
+  ."host.name" = del(.host)
+}
+if exists(.source) && !exists(."starforge.source") {
+  ."starforge.source" = del(.source)
+}
+if exists(.service) && !exists(."service.name") {
+  ."service.name" = del(.service)
+}
+
+# --- c. Severity --------------------------------------------------------------
+# `severity_text` is the first present source value, as received. The source
+# field stays. `severity_number` is the OTel number (1-24), or 0 if the value
+# is not recognized.
+if !exists(.severity_text) && !exists(.severity_number) {
+  sev = .level
+  is_prio = false
+  if is_null(sev) { sev = .severity }
+  if is_null(sev) {
+    sev = .PRIORITY
+    is_prio = !is_null(sev)
+  }
+  if is_null(sev) { sev = .lvl }
+  if is_null(sev) { sev = ."log.level" }
+  if is_null(sev) { sev = .log.level }
+
+  if is_null(sev) {
+    .severity_number = 0
+  } else {
+    .severity_text = sev
+    num = 0
+    # Numeric value: an integer, a float, or a string of digits.
+    n = -1
+    if is_integer(sev) || is_float(sev) {
+      n = to_int(sev) ?? -1
+    } else if is_string(sev) {
+      n = to_int(strip_whitespace(string(sev) ?? "")) ?? -1
+    }
+    if is_prio {
+      # journald PRIORITY and syslog severity: 0 emerg ... 7 debug.
+      prio_map = [24, 23, 22, 17, 13, 10, 9, 5]
+      if n >= 0 && n <= 7 {
+        num = int(get(prio_map, [n]) ?? 0) ?? 0
+      }
+    } else if n >= 0 && (is_integer(sev) || is_float(sev) || match(string(sev) ?? "", r'^\s*\d+\s*$')) {
+      # pino and bunyan: 10 trace, 20 debug, 30 info, 40 warn, 50 error, 60 fatal.
+      # Any other number (for example 35) is not recognized.
+      pino_map = { "10": 1, "20": 5, "30": 9, "40": 13, "50": 17, "60": 21 }
+      num = int(get(pino_map, [to_string(n)]) ?? 0) ?? 0
+    } else if is_string(sev) {
+      text_map = {
+        "trace": 1,
+        "debug": 5, "d": 5,
+        "info": 9, "information": 9, "informational": 9, "i": 9,
+        "notice": 10,
+        "warn": 13, "warning": 13, "w": 13,
+        "err": 17, "error": 17, "e": 17,
+        "fatal": 21, "f": 21,
+        "crit": 22, "critical": 22,
+        "alert": 23,
+        "emerg": 24, "emergency": 24, "panic": 24
+      }
+      key = downcase(strip_whitespace(string(sev) ?? ""))
+      num = int(get(text_map, [key]) ?? 0) ?? 0
+    }
+    .severity_number = num
+  }
+}
+
+# --- d. Receipt time and parse status -----------------------------------------
+# A caller can send a dotted name as a flat key or as a nested object. The
+# checks below accept both forms. The values that this file sets are flat keys.
+if is_null(."starforge.receipt_time") && is_null(.starforge.receipt_time) {
+  ."starforge.receipt_time" = now()
+}
+
+# `ok`: nothing to parse, or the parse worked.
+# `malformed`: the caller set `parse_error`, or the format is `json` and the
+#   message is not a JSON object.
+# `unsupported`: a format is set and no parser handled it.
+# The parsers in section e overwrite this value for the formats they handle.
+if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) {
+  status = "ok"
+  fmt = ."starforge.format"
+  if is_null(fmt) { fmt = .starforge.format }
+  if !is_null(.parse_error) {
+    status = "malformed"
+  } else if fmt == "json" {
+    parsed, perr = parse_json(string(.message) ?? "")
+    if perr != null || !is_object(parsed) {
+      status = "malformed"
+    }
+  } else if !is_null(fmt) {
+    status = "unsupported"
+  }
+  ."starforge.parse_status" = status
+}
+
+# --- e. Format parsers --------------------------------------------------------
+# Add the parsers of #1388-#1397 here, one block for each `starforge.format`
+# value. Each block must:
+#   1. Run only for its own format.
+#   2. Rename and move fields only. Do not change a value.
+#   3. Set `starforge.parse_status` to `ok` or `malformed`.
+#   4. Never abort. Handle each fallible call with `??` or an error variable.
+# (no parsers yet)
