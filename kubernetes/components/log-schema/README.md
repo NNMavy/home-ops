@@ -159,6 +159,28 @@ identity fields. The format parsers of #1388-#1397 rename the others.
 Fields that are not in this table keep their name until a parser card names
 them.
 
+## Pod logs (Vector DaemonSet)
+
+The app `observability/pod-logs` runs Vector `kubernetes_logs` on each node.
+It replaces vlagent. Vector names the metadata fields. The config maps them
+to the names that the dashboards use. All `kubernetes.*` names stay.
+
+| Vector field | Row field |
+|---|---|
+| `message` (raw line) | `message`, or the fields of the line if it is a JSON object |
+| `stream` | `log.iostream` |
+| `kubernetes.pod_namespace` | `kubernetes.pod_namespace` (stream field) |
+| `kubernetes.pod_name` | `kubernetes.pod_name` (stream field) |
+| `kubernetes.container_name` | `kubernetes.container_name` (stream field), and `service.name` if the line has none |
+| `kubernetes.pod_node_name` | `kubernetes.pod_node_name`, `host.name` and `k8s.node.name` |
+| `kubernetes.pod_labels.*` | `kubernetes.pod_labels.*` |
+| `kubernetes.pod_ip`, `kubernetes.container_image`, `kubernetes.container_id` | same name |
+| `file`, `source_type`, `timestamp` | same name |
+
+A JSON field of the application with the name `kubernetes` moves to
+`app.kubernetes`. The Vector metadata keeps its name. `log.record.original`
+holds the raw line and the fields that Vector received.
+
 ## Use in an app
 
 1. Add `../../../../components/log-schema` to `components:` in the app

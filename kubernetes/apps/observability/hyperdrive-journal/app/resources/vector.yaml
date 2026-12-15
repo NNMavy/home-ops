@@ -13,7 +13,7 @@ sources:
   vector_metrics:
     type: internal_metrics
   # Cluster sites behind the tunnel: envoy-external access logs are already in
-  # VictoriaLogs (victoria-logs-collector). Once a minute, read back the
+  # VictoriaLogs (pod-logs). Once a minute, read back the
   # previous full minute as one row per client IP, status and host, then run those
   # rows through the same DB-IP lookup. Windows are aligned to whole minutes
   # and end a minute in the past (ingest lag is ~10s), so each request is

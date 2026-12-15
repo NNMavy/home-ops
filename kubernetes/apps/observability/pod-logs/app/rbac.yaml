@@ -1,0 +1,34 @@
+---
+# Vector kubernetes_logs reads pod, namespace and node metadata. Read only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pod-logs
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pod-logs
+rules:
+  - apiGroups: [""]
+    resources:
+      - namespaces
+      - nodes
+      - pods
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pod-logs
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pod-logs
+subjects:
+  - kind: ServiceAccount
+    name: pod-logs
+    namespace: observability

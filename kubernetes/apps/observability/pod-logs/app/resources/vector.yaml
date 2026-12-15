@@ -1,0 +1,126 @@
+---
+# Pod log collector. It replaces the vlagent DaemonSet (issue #1387).
+# One Vector pod runs on each node. It reads the container log files in
+# /var/log/pods and adds the pod metadata from the Kubernetes API.
+#
+# Flow: kubernetes_logs -> pod (original copy, JSON fields) -> normalize
+#       (shared VRL) -> VictoriaLogs.
+#
+# The `pod` transform only adds, renames and moves fields. It never drops an
+# event and never changes a value. The full received entry is copied into
+# `log.record.original` before any other step. Add a parser for a new format
+# (issues #1388-#1397) in normalize.vrl, not here.
+data_dir: /var/lib/vector
+
+sources:
+  vector_metrics:
+    type: internal_metrics
+
+  # Offline tests and the offline start replace this source with a file
+  # source. The ServiceAccount of the pod needs get, list and watch on pods,
+  # namespaces and nodes.
+  pods:
+    type: kubernetes_logs
+    # No checkpoint (first start): read the new lines only. A restart resumes
+    # from the checkpoint in data_dir (hostPath /var/lib/vector-pod-logs).
+    read_from: end
+    # Same metadata as vlagent had: pod labels, no annotations, no node and
+    # namespace metadata. The names are kept (kubernetes.*).
+    pod_annotation_fields:
+      container_id: kubernetes.container_id
+      container_image: kubernetes.container_image
+      container_image_id: ""
+      container_name: kubernetes.container_name
+      pod_annotations: ""
+      pod_ip: kubernetes.pod_ip
+      pod_ips: ""
+      pod_labels: kubernetes.pod_labels
+      pod_name: kubernetes.pod_name
+      pod_namespace: kubernetes.pod_namespace
+      pod_node_name: kubernetes.pod_node_name
+      pod_owner: ""
+      pod_uid: ""
+    namespace_annotation_fields:
+      namespace_annotations: ""
+      namespace_labels: ""
+    node_annotation_fields:
+      node_labels: ""
+
+transforms:
+  pod:
+    type: remap
+    inputs: [pods]
+    drop_on_error: false
+    drop_on_abort: false
+    source: |
+      # The received entry: the raw container log line (`message`) and the
+      # fields that Vector added (`kubernetes`, `file`, `stream`, `timestamp`,
+      # `source_type`).
+      ."log.record.original" = encode_json(.)
+
+      # Vector name -> schema name.
+      if exists(.stream) {
+        ."log.iostream" = del(.stream)
+      }
+
+      # A line that is a JSON object: its fields become fields of the row, as
+      # vlagent did. The raw line stays in `log.record.original`. `message`
+      # holds the raw line only if the line is not a JSON object. The sink
+      # reads the log text from the first present field of message, msg, log,
+      # event and log_message. The `kubernetes` field of Vector is not
+      # replaced.
+      raw = string(.message) ?? ""
+      if starts_with(raw, "{") {
+        parsed, perr = parse_json(raw)
+        if perr == null && is_object(parsed) {
+          obj = object!(parsed)
+          if exists(obj.kubernetes) {
+            obj."app.kubernetes" = del(obj.kubernetes)
+          }
+          del(.message)
+          . = merge(., obj)
+        } else {
+          .parse_error = "line starts with a brace but is not a JSON object"
+        }
+      }
+
+      ."starforge.source" = "kubernetes"
+      if !exists(.service) {
+        .service = .kubernetes.container_name
+      }
+
+  # Shared normalization. The file comes from the ConfigMap log-schema-vrl.
+  normalize:
+    type: remap
+    inputs: [pod]
+    file: /etc/log-schema/normalize.vrl
+    drop_on_error: false
+    drop_on_abort: false
+
+sinks:
+  victoria_logs:
+    type: http
+    inputs: [normalize]
+    uri: http://victoria-logs-server.observability.svc.cluster.local:9428/insert/jsonline?_msg_field=message,msg,log,event,log_message&_stream_fields=kubernetes.pod_namespace,kubernetes.pod_name,kubernetes.container_name&_time_field=time,ts,timestamp
+    method: post
+    compression: gzip
+    framing:
+      method: newline_delimited
+    encoding:
+      codec: json
+    request:
+      headers:
+        Content-Type: application/stream+json
+    batch:
+      timeout_secs: 5
+    # Memory buffer only. A short outage of VictoriaLogs loses some lines.
+    # This is accepted (data rule, issue #1387).
+    buffer:
+      type: memory
+      max_events: 10000
+      when_full: block
+
+  prometheus:
+    type: prometheus_exporter
+    inputs: [vector_metrics]
+    address: 0.0.0.0:9598
