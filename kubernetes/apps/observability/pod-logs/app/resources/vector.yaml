@@ -79,6 +79,7 @@ transforms:
       #     `severity_number` would win in the shared VRL, and a dotted
       #     `kubernetes.pod_name` would collide with the flattened metadata.
       raw = string(.message) ?? ""
+      is_json_line = false
       if starts_with(raw, "{") {
         parsed, perr = parse_json(raw)
         if perr == null && is_object(parsed) {
@@ -98,6 +99,7 @@ transforms:
             }
           }
           . = merge(., obj)
+          is_json_line = true
         } else {
           .parse_error = "line starts with a brace but is not a JSON object"
         }
@@ -110,6 +112,11 @@ transforms:
       # VRL, which parses it. The shared VRL runs for this format only.
       if is_string(.message) && match(string!(.message), r'^[IWEF]\d{4} \d\d:\d\d:\d\d\.\d+\s+\d+ [^\s:\]]+:\d+\] ') {
         ."starforge.format" = "klog"
+      } else if !is_json_line && is_string(.message) && match(string!(.message), r'^[A-Za-z_][A-Za-z0-9_.-]*=') && match(string!(.message), r'(^|\s)level=') {
+        # A logfmt line (blackbox-exporter, Cilium, Grafana) with a level key.
+        # The shared VRL reads the standalone `level` key. A line that is a
+        # JSON object or a klog line never gets this format.
+        ."starforge.format" = "logfmt"
       }
       if !exists(.service) {
         .service = .kubernetes.container_name

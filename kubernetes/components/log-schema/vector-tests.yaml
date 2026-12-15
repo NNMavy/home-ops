@@ -1422,3 +1422,124 @@ tests:
               assert!(!exists(."http.request.method"))
               assert!(!exists(."client.address"))
               assert_eq!(.timestamp, "2026-12-15T16:55:00Z")
+
+  # --- b4. Kubernetes logfmt severity ----------------------------------------
+
+  - name: logfmt format reads the level key
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "logfmt"
+          message: "logger=x t=2026-12-15T18:42:00Z level=ERROR msg=\"a level=info b\""
+          kubernetes:
+            container_name: grafana
+            pod_name: grafana-1
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(.message, "logger=x t=2026-12-15T18:42:00Z level=ERROR msg=\"a level=info b\"")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: logfmt format reads a quoted mixed case level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "logfmt"
+          message: "time=2026-12-15T18:42:00Z level=\"Warn\" msg=x"
+          kubernetes:
+            container_name: grafana
+            pod_name: grafana-1
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "Warn")
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z level=\"Warn\" msg=x")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: logfmt format ignores level text inside the message
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "logfmt"
+          message: "time=2026-12-15T18:42:00Z msg=\"level=error\""
+          kubernetes:
+            container_name: grafana
+            pod_name: grafana-1
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z msg=\"level=error\"")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: logfmt format with an unsupported level has severity 0
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "logfmt"
+          message: "time=2026-12-15T18:42:00Z level=loud msg=x"
+          kubernetes:
+            container_name: grafana
+            pod_name: grafana-1
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.severity_text, "loud")
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z level=loud msg=x")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: logfmt format does not replace a level that the row has
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "logfmt"
+          level: "info"
+          message: "time=2026-12-15T18:42:00Z level=error msg=x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "info")
+
+  - name: logfmt format does not run for other formats
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "other"
+          message: "time=2026-12-15T18:42:00Z level=error msg=x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."log.level"))

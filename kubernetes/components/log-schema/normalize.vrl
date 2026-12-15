@@ -16,7 +16,7 @@
 #     `k8s.node.name` of a pod event always come from the node name.
 #
 # Order: a original copy, b identity fields, b2 Docker lines, b3 klog and
-# Connect severity, c severity, d receipt time and
+# Connect severity, b4 Kubernetes logfmt severity, c severity, d receipt time and
 # parse status, e format parsers.
 
 # --- a. Original copy ---------------------------------------------------------
@@ -217,6 +217,32 @@ if k_fmt == "klog" {
         }
       }
     }
+    if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "ok" }
+  } else {
+    if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "malformed" }
+  }
+}
+
+# --- b4. Kubernetes logfmt severity -------------------------------------------
+# The pod pipeline sets the format `logfmt` for a text line that starts with a
+# `key=value` pair and has a `level=` key (blackbox-exporter, Cilium, Grafana).
+# A JSON line and a klog line never get this format. The block parses the line
+# as logfmt and reads the standalone key `level`. A quoted value and a value
+# with mixed case are read as they are (section c ignores the case). Text
+# inside a quoted `msg` is part of one value, so it is not a level. The block
+# sets `log.level` only if the row has no `log.level`. `message` and every
+# other field stay as received. A value that section c does not know gives
+# severity_number 0, and `severity_text` keeps the value.
+# Precedence of the pod formats: JSON fields, then klog, then logfmt. A row
+# with an application `level`, `severity`, `PRIORITY` or `lvl` field keeps it
+# (section c reads these first).
+l_fmt = .starforge.format
+if is_null(l_fmt) { l_fmt = ."starforge.format" }
+if l_fmt == "logfmt" {
+  l_kv, l_err = parse_logfmt(string(.message) ?? "")
+  if l_err == null && is_object(l_kv) {
+    l_lvl = get(l_kv, ["level"]) ?? null
+    if is_string(l_lvl) && is_null(."log.level") && is_null(.log.level) { ."log.level" = l_lvl }
     if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "ok" }
   } else {
     if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "malformed" }

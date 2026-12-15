@@ -327,7 +327,7 @@ tests:
               assert_eq!(.severity_number, 9)
               assert_eq!(.log_message, "(I) GET /health")
 
-  - name: text line that is not klog gets no klog format (#1394)
+  - name: logfmt line that is not klog gets the logfmt format, not the klog format (#1394)
     inputs:
       - insert_at: pod
         type: log
@@ -344,6 +344,462 @@ tests:
         conditions:
           - type: vrl
             source: |
-              assert!(!exists(."starforge.format"))
               assert!(!exists(."klog.message"))
+              assert_eq!(."starforge.format", "logfmt")
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.severity_number, 9)
+
+  - name: logfmt blackbox-exporter ERROR gets severity 17 (pod severity)
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:40:01.123Z level=ERROR source=http.go:123 msg="Error for HTTP request" module=http_2xx target=https://app.example.test err="Get \"https://app.example.test\": dial tcp 192.0.2.10:443: connect: connection refused"'
+          stream: stderr
+          kubernetes:
+            container_name: blackbox-exporter
+            pod_name: blackbox-exporter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(."service.name", "blackbox-exporter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:40:01.123Z level=ERROR source=http.go:123 msg=\"Error for HTTP request\" module=http_2xx target=https://app.example.test err=\"Get \\\"https://app.example.test\\\": dial tcp 192.0.2.10:443: connect: connection refused\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:40:01.123Z level=ERROR source=http.go:123 msg=\"Error for HTTP request\" module=http_2xx target=https://app.example.test err=\"Get \\\"https://app.example.test\\\": dial tcp 192.0.2.10:443: connect: connection refused\"")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: logfmt blackbox-exporter INFO and WARN
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:40:01.123Z level=INFO source=main.go:1 msg="Loaded config file"'
+          stream: stderr
+          kubernetes:
+            container_name: blackbox-exporter
+            pod_name: blackbox-exporter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(."service.name", "blackbox-exporter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:40:01.123Z level=INFO source=main.go:1 msg=\"Loaded config file\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:40:01.123Z level=INFO source=main.go:1 msg=\"Loaded config file\"")
+
+  - name: logfmt Cilium agent lower case levels
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:41:00.000000000Z level=warn msg="Unable to update ipcache map entry" subsys=ipcache ipAddr=192.0.2.5'
+          stream: stderr
+          kubernetes:
+            container_name: cilium-agent
+            pod_name: cilium-agent-0
+            pod_namespace: kube-system
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "warn")
+              assert_eq!(."service.name", "cilium-agent")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:41:00.000000000Z level=warn msg=\"Unable to update ipcache map entry\" subsys=ipcache ipAddr=192.0.2.5")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:41:00.000000000Z level=warn msg=\"Unable to update ipcache map entry\" subsys=ipcache ipAddr=192.0.2.5")
+
+  - name: logfmt Cilium operator error
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:41:00.000000000Z level=error msg="failed to sync" subsys=operator'
+          stream: stderr
+          kubernetes:
+            container_name: cilium-operator
+            pod_name: cilium-operator-0
+            pod_namespace: kube-system
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "error")
+              assert_eq!(."service.name", "cilium-operator")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:41:00.000000000Z level=error msg=\"failed to sync\" subsys=operator")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:41:00.000000000Z level=error msg=\"failed to sync\" subsys=operator")
+
+  - name: logfmt Grafana line with the level in the middle
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'logger=ngalert.scheduler t=2026-12-15T18:42:00.000000000Z level=info msg="Rules evaluated" duration=1.5ms'
+          stream: stderr
+          kubernetes:
+            container_name: grafana
+            pod_name: grafana-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "info")
+              assert_eq!(."service.name", "grafana")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "logger=ngalert.scheduler t=2026-12-15T18:42:00.000000000Z level=info msg=\"Rules evaluated\" duration=1.5ms")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "logger=ngalert.scheduler t=2026-12-15T18:42:00.000000000Z level=info msg=\"Rules evaluated\" duration=1.5ms")
+
+  - name: logfmt Grafana debug
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'logger=live t=2026-12-15T18:42:00.000000000Z level=debug msg="Client connected"'
+          stream: stderr
+          kubernetes:
+            container_name: grafana
+            pod_name: grafana-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 5)
+              assert_eq!(.severity_text, "debug")
+              assert_eq!(."service.name", "grafana")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "logger=live t=2026-12-15T18:42:00.000000000Z level=debug msg=\"Client connected\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "logger=live t=2026-12-15T18:42:00.000000000Z level=debug msg=\"Client connected\"")
+
+  - name: logfmt quoted value
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:42:00Z level="warn" msg="quoted level"'
+          stream: stderr
+          kubernetes:
+            container_name: blackbox-exporter
+            pod_name: blackbox-exporter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "warn")
+              assert_eq!(."service.name", "blackbox-exporter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z level=\"warn\" msg=\"quoted level\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:42:00Z level=\"warn\" msg=\"quoted level\"")
+
+  - name: logfmt mixed case value
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:42:00Z level=Error msg="mixed case"'
+          stream: stderr
+          kubernetes:
+            container_name: blackbox-exporter
+            pod_name: blackbox-exporter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "Error")
+              assert_eq!(."service.name", "blackbox-exporter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z level=Error msg=\"mixed case\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:42:00Z level=Error msg=\"mixed case\"")
+
+  - name: logfmt quoted mixed case value
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:42:00Z level="Warning" msg="x"'
+          stream: stderr
+          kubernetes:
+            container_name: blackbox-exporter
+            pod_name: blackbox-exporter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "Warning")
+              assert_eq!(."service.name", "blackbox-exporter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z level=\"Warning\" msg=\"x\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:42:00Z level=\"Warning\" msg=\"x\"")
+
+  - name: logfmt level text inside the message is ignored
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:42:00Z level=info msg="probe failed level=error and level=fatal"'
+          stream: stderr
+          kubernetes:
+            container_name: blackbox-exporter
+            pod_name: blackbox-exporter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "info")
+              assert_eq!(."service.name", "blackbox-exporter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z level=info msg=\"probe failed level=error and level=fatal\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:42:00Z level=info msg=\"probe failed level=error and level=fatal\"")
+
+  - name: logfmt with only embedded level text has no severity
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:42:00Z msg="probe failed level=error"'
+          stream: stderr
+          kubernetes:
+            container_name: blackbox-exporter
+            pod_name: blackbox-exporter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
               assert_eq!(.severity_number, 0)
+              assert_eq!(."service.name", "blackbox-exporter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z msg=\"probe failed level=error\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:42:00Z msg=\"probe failed level=error\"")
+              assert!(!exists(.severity_text))
+
+  - name: logfmt unsupported level keeps its text and gets severity 0
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:42:00Z level=loud msg="x"'
+          stream: stderr
+          kubernetes:
+            container_name: blackbox-exporter
+            pod_name: blackbox-exporter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.severity_text, "loud")
+              assert_eq!(."service.name", "blackbox-exporter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z level=loud msg=\"x\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:42:00Z level=loud msg=\"x\"")
+
+  - name: logfmt unsupported number level gets severity 0
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'time=2026-12-15T18:42:00Z level=35 msg="x"'
+          stream: stderr
+          kubernetes:
+            container_name: blackbox-exporter
+            pod_name: blackbox-exporter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.severity_text, "35")
+              assert_eq!(."service.name", "blackbox-exporter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "time=2026-12-15T18:42:00Z level=35 msg=\"x\"")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "time=2026-12-15T18:42:00Z level=35 msg=\"x\"")
+
+  - name: prose that does not start with a key has no logfmt severity
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'connection failed level=error retrying'
+          stream: stderr
+          kubernetes:
+            container_name: worker
+            pod_name: worker-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(."service.name", "worker")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "connection failed level=error retrying")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "connection failed level=error retrying")
+              assert!(!exists(."starforge.format"))
+              assert!(!exists(.severity_text))
+
+  - name: klog line that holds a level key stays klog
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: 'E1215 18:41:50.761589       1 httplog.go:132] "failed" level=info resp=500'
+          stream: stderr
+          kubernetes:
+            container_name: prometheus-adapter
+            pod_name: prometheus-adapter-0
+            pod_namespace: observability
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "E")
+              assert_eq!(."service.name", "prometheus-adapter")
+              assert_eq!(.kubernetes.pod_node_name, "k8s-1")
+              assert_eq!(."host.name", "k8s-1")
+              assert_eq!(.message, "E1215 18:41:50.761589       1 httplog.go:132] \"failed\" level=info resp=500")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, "E1215 18:41:50.761589       1 httplog.go:132] \"failed\" level=info resp=500")
+              assert_eq!(."klog.message", "failed")
+
+  - name: JSON level wins over logfmt text in the JSON message
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"level":"warn","message":"level=error msg=x"}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "warn")
+              assert_eq!(.message, "level=error msg=x")
+              assert!(!exists(."starforge.format"))
+
+  - name: JSON message with logfmt text and no level has no severity
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"message":"level=error msg=x"}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."starforge.format"))
+
+  - name: pino numeric level in JSON still maps
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"level":50,"msg":"boom"}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, 50)
