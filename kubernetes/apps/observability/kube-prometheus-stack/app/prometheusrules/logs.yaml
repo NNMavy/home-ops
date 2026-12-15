@@ -23,6 +23,18 @@ spec:
           for: 10m
           labels:
             severity: warning
+        - alert: LogRowsTooLarge
+          annotations:
+            summary: VictoriaLogs skipped log lines that exceed the input size limit
+            description: >-
+              The line-skip counter increased in the last 15 minutes. Check the vlsingle warnings
+              for maxLineSizeBytes. An HTTP success response does not prove that VictoriaLogs stored
+              the line.
+          expr: |
+            sum(increase(vl_too_long_lines_skipped_total[15m])) > 0
+          for: 0m
+          labels:
+            severity: warning
         - alert: LogRowsTooOld
           annotations:
             summary: VictoriaLogs rejected log rows that are older than the retention period
