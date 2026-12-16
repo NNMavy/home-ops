@@ -136,6 +136,14 @@ transforms:
       } else {
         abort
       }
+      # `PRIORITY` of a kernel or sshd entry is the severity. Give it the
+      # level name, the same names as `journal_all`. A Docker container entry
+      # (caddy-l4) has `CONTAINER_NAME`: there `PRIORITY` is the stream, and
+      # the shared normalization reads the level from the line.
+      if !exists(.CONTAINER_NAME) && !exists(.level) && match(to_string(.PRIORITY) ?? "", r'^[0-7]$') {
+        levels = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
+        .level = get(levels, [to_int(.PRIORITY) ?? 6]) ?? null
+      }
 
   # Every journal entry that is not inbound traffic (including traffic-looking
   # lines `classify` refuses, such as sshd noise) -> common fields. It feeds
@@ -165,9 +173,15 @@ transforms:
       } else if unit != "" {
         svc = unit
       }
-      prio = to_int(.PRIORITY) ?? 6
-      levels = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
-      .level = get(levels, [prio]) ?? "info"
+      # `PRIORITY` of a Docker container entry (`CONTAINER_NAME`) is the
+      # stream: 3 stderr, 6 stdout. Such an entry gets no `level` here. The
+      # shared normalization sets `log.iostream` and reads the level from the
+      # line.
+      if !exists(.CONTAINER_NAME) {
+        prio = to_int(.PRIORITY) ?? 6
+        levels = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
+        .level = get(levels, [prio]) ?? "info"
+      }
       .host = "hyperdrive"
       .source = "journald"
       ."event.name" = "other"
