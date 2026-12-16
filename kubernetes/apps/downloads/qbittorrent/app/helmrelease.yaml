@@ -56,7 +56,7 @@ spec:
                   mkdir -p /config/qBittorrent
                   cp /defaults/qBittorrent.conf /config/qBittorrent/qBittorrent.conf
                 fi
-                sed -i -e '/^Session\\Interface=/d' -e '/^Session\\InterfaceName=/d' /config/qBittorrent/qBittorrent.conf
+                sed -i -e '/^\[BitTorrent\]/,/^\[/{' -e '/^Session\\Interface=/d' -e '/^Session\\InterfaceName=/d' -e '}' /config/qBittorrent/qBittorrent.conf
                 grep -q '^\[BitTorrent\]' /config/qBittorrent/qBittorrent.conf || printf '\n[BitTorrent]\n' >> /config/qBittorrent/qBittorrent.conf
                 sed -i -e '/^\[BitTorrent\]/a Session\\InterfaceName=net1' -e '/^\[BitTorrent\]/a Session\\Interface=net1' /config/qBittorrent/qBittorrent.conf
                 grep -n '^Session\\Interface' /config/qBittorrent/qBittorrent.conf
