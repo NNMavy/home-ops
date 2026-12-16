@@ -837,6 +837,156 @@ tests:
               assert!(is_string(.PRIORITY))
               assert_eq!(.PRIORITY, "3")
               assert!(exists(.log.level))
+
+  # Application severity header in a journal message (HAOS Frigate shape). The
+  # header is a timestamp, a bracketed local time, a logger name, an upper-case
+  # level word and a colon. The agents remap must not set `level` from
+  # PRIORITY for such a message, and the shared normalization must map the
+  # header level to severity_number instead of the journal PRIORITY.
+  - name: journal Frigate ERROR header beats PRIORITY 6
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: haos
+          source: journald
+          service: app_ccab4aaf_frigate
+          message: '2026-12-15 19:19:13.997496309  [2026-12-15 20:19:13] frigate.video.ffmpeg           ERROR   : [ WARN  ] [detector: ON]'
+          PRIORITY: '6'
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.PRIORITY, "6")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              orig = parse_json!(string!(."log.record.original"))
+              assert!(ends_with(string!(orig.message), "ERROR   : [ WARN  ] [detector: ON]"))
+              assert_eq!(orig.PRIORITY, "6")
+              assert_eq!(.PRIORITY, "6")
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(.severity_number, 17)
+              assert!(is_timestamp(."starforge.receipt_time"))
+              assert!(ends_with(string!(.message), "frigate.video.ffmpeg           ERROR   : [ WARN  ] [detector: ON]"))
+  - name: journal Frigate INFO header beats PRIORITY 6
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: haos
+          source: journald
+          service: app_ccab4aaf_frigate
+          message: '2026-12-15 19:20:01.000000000  [2026-12-15 20:20:01] frigate.recording        INFO    : saved clip'
+          PRIORITY: '6'
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.severity_number, 9)
+  - name: journal message text with an ERROR word keeps the PRIORITY fallback
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: haos
+          source: journald
+          service: app_ccab4aaf_frigate
+          message: 'clip ERROR not found in the recording path'
+          PRIORITY: '6'
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "info")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert!(ends_with(string!(.message), "clip ERROR not found in the recording path"))
+  - name: journal entry with invalid PRIORITY keeps no level and no fallback header
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: haos
+          source: journald
+          service: kernel
+          message: 'usb 1-1: new device'
+          PRIORITY: '8'
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.PRIORITY, "8")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.severity_text, "8")
+  - name: journal entry with explicit structured level keeps it over the header and PRIORITY
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: haos
+          source: journald
+          service: app_ccab4aaf_frigate
+          message: '2026-12-15 19:21:00.000000000  [2026-12-15 20:21:00] frigate.video.ffmpeg           INFO    : explicit structured level'
+          PRIORITY: '6'
+          level: warn
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "warn")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "warn")
+              assert_eq!(.severity_number, 13)
+  - name: plain kernel journal message keeps the PRIORITY fallback
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: haos
+          source: journald
+          service: kernel
+          message: 'usb 1-1: New USB device found, idVendor=0000, idProduct=0000'
+          PRIORITY: '4'
+    outputs:
+      - extract_from: agents
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "warning")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "warning")
+              assert_eq!(.severity_number, 13)
+              assert!(ends_with(string!(.message), "usb 1-1: New USB device found, idVendor=0000, idProduct=0000"))
+
   - name: docker agent event with PRIORITY gets no level
     inputs:
       - insert_at: agents

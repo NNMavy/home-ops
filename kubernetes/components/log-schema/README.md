@@ -189,6 +189,24 @@ from `PRIORITY` (0 `emerg` ... 7 `debug`), the same names as the hyperdrive
 journal. It does this only if the row has no application severity field. A
 missing or invalid `PRIORITY` sets no `level`. `PRIORITY` stays in the row.
 
+A journald message can start with a trusted application header. The only
+header today is the Frigate one: `<date time>  [<date time>] <logger>  <LEVEL> :`,
+where `LEVEL` is `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. For such a
+message the `agents` transform sets no `level`, and section c uses the header
+level before `PRIORITY`. The order for a journald row is:
+
+1. `level` or `severity` (an explicit structured value).
+2. The header level, if the row has no `lvl` and no `log.level`.
+   `severity_text` is the header word. `ERROR` gives 17, `INFO` gives 9.
+3. `PRIORITY` (0-7).
+4. `lvl`, `log.level`.
+
+Text with a level word at any other place (for example `clip ERROR not found`)
+is not a header. That row uses `PRIORITY`. `message`, `PRIORITY`, the original
+copy and the receipt time do not change. The header regex is in two files:
+`log-ingest` `vector.yaml` (`agents`) and `normalize.vrl` (section c). Keep
+both the same.
+
 The klog block of the shared VRL (#1394) sets `log.level` to the letter. Section
 c then maps it. The pod pipeline sets `starforge.format` = `klog` for a line
 with a klog header.
