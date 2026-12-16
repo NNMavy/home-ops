@@ -542,14 +542,81 @@ tests:
         conditions:
           - type: vrl
             source: |
-              .name == "log_parse_events_total" && .tags == {"source": "journald", "format": "none", "status": "ok"} && .counter.value == 1.0
+              .name == "log_parse_events_total" && .tags == {"route": "journal", "source": "journald", "format": "none", "status": "ok"} && .counter.value == 1.0
       - extract_from: parse_metric
         conditions:
           - type: vrl
             source: |
-              .name == "log_field_coverage_events_total" && .tags == {"source": "journald", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "true"} && .counter.value == 1.0
+              .name == "log_field_coverage_events_total" && .tags == {"route": "journal", "source": "journald", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "true"} && .counter.value == 1.0
       - extract_from: normalize_journal
         conditions:
           - type: vrl
             source: |
               !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "ok"
+
+  - name: metric traffic row (caddy site) has the traffic route
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          SYSLOG_IDENTIFIER: caddy-l4
+          PRIORITY: '6'
+          host: hyperdrive
+          message: '{"level":"info","ts":1.7e9,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"172.18.0.2","client_ip":"8.8.8.8","proto":"HTTP/2.0","method":"GET","host":"hyperdrive-gatus.codewalker.dev","uri":"/"},"status":200}'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"route": "traffic", "source": "journald", "format": "none", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"route": "traffic", "source": "journald", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "true"} && .counter.value == 1.0
+      - extract_from: normalize_traffic
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_route) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && !exists(.m_has_host) && !exists(.m_has_service) && !exists(.m_has_event_time) && !exists(.m_has_severity) && .country == "US" && .requests == 1
+
+  - name: metric envoy summary row keeps its own source and counts once
+    inputs:
+      - insert_at: envoy_classify
+        type: log
+        log_fields:
+          x-forwarded-for: '8.8.8.8'
+          response_code: '200'
+          requests: '5'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"route": "traffic", "source": "victorialogs", "format": "none", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"route": "traffic", "source": "victorialogs", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "false"} && .counter.value == 1.0
+      - extract_from: normalize_traffic
+        conditions:
+          - type: vrl
+            source: |
+              !exists(.m_one) && !exists(.m_route) && .requests == 5
+
+  - name: metric traffic-looking journal line that classify refuses has the journal route
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          PRIORITY: '6'
+          message: 'eth0: link up'
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"route": "journal", "source": "journald", "format": "none", "status": "ok"} && .counter.value == 1.0

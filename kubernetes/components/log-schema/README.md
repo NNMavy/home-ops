@@ -56,7 +56,15 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 | `malformed` | A format parser ran and could not parse the row (CEF header not complete, firewall line with no address). |
 | `unsupported` | `starforge.format` is set to a format that has no parser. |
 | `unsupported` | The format has a parser, but the source is not trusted for it (a CEF or firewall line from a sender that is not the UniFi gateway). |
-| `ok` | All other rows. |
+| `unsupported` | A parser read a level from the line header (Forgejo letter, Vector word, klog letter) and the level has no known value, for example `[Z]`. `severity_number` is `0`, and `severity_text` and `log.level` keep the value. |
+| `ok` | All other rows. A line with no header level (plain text) is a legitimate event: it is `ok` with `severity_number` `0`. |
+
+A level from an application field (`level`, `severity`) with an unknown value
+does not change the status. The row keeps the status of its parser, and
+`severity_number` is `0`. Use `has_severity="false"` in
+`log_field_coverage_events_total` to find these rows. The status measures the
+parser. The coverage labels measure which fields the row has. A row can be
+`ok` and have `has_severity="false"`.
 
 ## HTTP, network and application fields
 
@@ -499,8 +507,8 @@ Notes about the file:
 
 ## Parser and coverage metrics (#1395)
 
-`log-ingest` and `hyperdrive-journal` export two counters on port 9598. They
-count each row once, after `normalize`. The label values come from a short
+`log-ingest`, `hyperdrive-journal` and `pod-logs` export two counters on port
+9598. They count each row once, after `normalize`. The label values come from a short
 fixed list. No label has a message, an IP address or a request ID. A
 transform makes the temporary fields `m_*` for the labels. No sink reads
 them, so the stored rows do not have them.
@@ -520,7 +528,17 @@ Rules for the values:
 - `has_severity` is `false` if `severity_number` is `0`.
 - A syslog line with no format is `ok` if `parse_syslog` or the UniFi switch
   header read it. Other syslog text is `unsupported`. No row is dropped.
-- The pod DaemonSet does not export these metrics yet.
+- `pod-logs` uses the labels above. Each of the three pods (one on each node)
+  counts its own rows. Pod rows have no `starforge.time_source`, so
+  `has_event_time` is `unknown`. Sum over the pods to get the cluster total.
+- `hyperdrive-journal` adds the label `route` to both counters. `traffic` is
+  the output of `normalize_traffic` (Caddy site rows and the envoy-external
+  summary rows). `journal` is the output of `normalize_journal`. A row takes
+  one of the two routes, so it is counted once. An envoy-external row is one
+  summary of many requests. It keeps `source="victorialogs"` and counts as one
+  row. The request count is in `hyperdrive_inbound_total`.
+- `log-ingest` has no `route` label. The queries below work on all three jobs.
+  Add `route` to a `sum by` only for `hyperdrive-journal`.
 
 A series that has not been counted is absent. An absent series is not a
 measured zero. Use `or vector(0)` only with a check that the target is up.
@@ -535,6 +553,18 @@ sum by (source,format,status) (increase(log_parse_events_total[1h]))
 sum by (source) (increase(log_field_coverage_events_total{has_severity="false"}[1h]))
   / sum by (source) (increase(log_field_coverage_events_total[1h]))
 ```
+
+Rows per job and route. Compare this with the stored rows for the same
+interval:
+
+```promql
+sum by (job,route) (increase(log_parse_events_total[1h]))
+```
+
+A job without a `route` label (`pod-logs`, `log-ingest`) gives an empty
+`route`. The exporter keeps an idle series for one hour in `pod-logs`
+(`flush_period_secs: 3600`). A series that is older than that is absent, not
+zero.
 
 Parser failures and delivery loss are separate counters. Compare them for the
 same interval:

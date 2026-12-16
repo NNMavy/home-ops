@@ -275,15 +275,24 @@ transforms:
           entry: "{{ \"event.name\" }}"
 
   # Parser outcome and field coverage (#1395). The transform reads the rows
-  # after `normalize_journal` and only makes the metric fields `m_*`. No sink
-  # reads it, so the stored rows have no `m_*` field. The traffic rows are not
-  # counted: the code sets their fields, so they have no parser. The labels
-  # never have a message, an IP address or a request ID.
+  # after both normalize transforms and only makes the metric fields `m_*`.
+  # `classify` sends an event to the traffic route or, when it aborts, to the
+  # journal route. No event takes both routes, so each stored row is counted
+  # once. No sink reads this transform, so the stored rows have no `m_*`
+  # field. The labels never have a message, an IP address or a request ID.
+  #
+  # `route` splits the two outputs: `traffic` (normalize_traffic) and
+  # `journal` (normalize_journal, `event.name` is `other`). An envoy-external
+  # row is a summary of many requests that was read back from VictoriaLogs.
+  # It keeps its own `source` (`victorialogs`) and counts as one row. The
+  # request count is in `hyperdrive_inbound_total`.
   metric_fields:
     type: remap
-    inputs: [normalize_journal]
+    inputs: [normalize_traffic, normalize_journal]
     source: |
       .m_one = 1
+      ev_name = string(."event.name") ?? ""
+      .m_route = if ev_name == "other" { "journal" } else { "traffic" }
       .m_source = string(."starforge.source") ?? "unknown"
       .m_format = string(."starforge.format") ?? "none"
       .m_status = string(."starforge.parse_status") ?? "unknown"
@@ -307,6 +316,7 @@ transforms:
         field: m_one
         name: log_parse_events_total
         tags:
+          route: "{{ m_route }}"
           source: "{{ m_source }}"
           format: "{{ m_format }}"
           status: "{{ m_status }}"
@@ -314,6 +324,7 @@ transforms:
         field: m_one
         name: log_field_coverage_events_total
         tags:
+          route: "{{ m_route }}"
           source: "{{ m_source }}"
           has_host: "{{ m_has_host }}"
           has_service: "{{ m_has_service }}"

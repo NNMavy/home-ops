@@ -16,7 +16,8 @@
 #     `k8s.node.name` of a pod event always come from the node name.
 #
 # Order: a original copy, b identity fields, b2 Docker lines, b3 klog and
-# Connect severity, b4 Kubernetes logfmt severity, b5 ANSI text severity, c severity, d receipt time and
+# Connect severity, b4 Kubernetes logfmt severity, b5 ANSI text severity,
+# c severity, c2 header level check, d receipt time and
 # parse status, e format parsers.
 
 # --- a. Original copy ---------------------------------------------------------
@@ -25,6 +26,10 @@
 if !exists(."log.record.original") && !exists(.log.record.original) {
   ."log.record.original" = encode_json(.)
 }
+
+# A parser block sets this to true when it copies a header level into
+# `log.level`. Section c2 then checks that the level has a known value.
+hdr_level_set = false
 
 # --- b. Identity fields -------------------------------------------------------
 node = .kubernetes.pod_node_name
@@ -133,7 +138,10 @@ if b_fmt == "docker" {
     }
   }
 
-  if !is_null(d_level) && is_null(."log.level") { ."log.level" = d_level }
+  if !is_null(d_level) && is_null(."log.level") {
+    ."log.level" = d_level
+    hdr_level_set = true
+  }
   if is_string(d_file) && is_null(."log.origin.file.name") {
     ."log.origin.file.name" = d_file
     ."log.origin.file.line" = to_int(d_lines) ?? d_lines
@@ -190,7 +198,10 @@ if is_null(k_fmt) { k_fmt = .starforge.format }
 if k_fmt == "klog" {
   k_hdr, k_err = parse_regex(string(.message) ?? "", r'(?s)^(?P<lvl>[IWEF])\d{4} \d\d:\d\d:\d\d\.\d+\s+(?P<tid>\d+) (?P<file>[^\s:\]]+):(?P<line>\d+)\] (?P<rest>.*)$')
   if k_err == null {
-    if is_null(."log.level") && is_null(.log.level) { ."log.level" = k_hdr.lvl }
+    if is_null(."log.level") && is_null(.log.level) {
+      ."log.level" = k_hdr.lvl
+      hdr_level_set = true
+    }
     if is_null(."log.origin.file.name") && is_null(.log.origin.file.name) {
       ."log.origin.file.name" = k_hdr.file
       ."log.origin.file.line" = to_int(k_hdr.line) ?? k_hdr.line
@@ -348,6 +359,18 @@ if !exists(.severity_text) && !exists(.severity_number) {
     }
     .severity_number = num
   }
+}
+
+# --- c2. Header level that section c does not know ----------------------------
+# A parser block read a level from the header of the line (Forgejo letter,
+# Vector word, klog letter), but section c maps it to severity_number 0. The
+# header was recognized and its level was not parsed. The status is then
+# `unsupported`, not `ok`. `severity_text`, `log.level` and `message` stay.
+# A line with no header level is not changed: it has no severity and the
+# status stays `ok`. A level from an application field (`level`, `severity`)
+# is not checked here: the row keeps the status of its parser.
+if hdr_level_set && (int(.severity_number) ?? 0) == 0 && ."starforge.parse_status" == "ok" {
+  ."starforge.parse_status" = "unsupported"
 }
 
 # --- d. Receipt time and parse status -----------------------------------------
