@@ -28,6 +28,7 @@ spec:
               [{
                 "name": "multus-vpn",
                 "namespace": "network",
+                "interface": "net1",
                 "ips": ["172.16.90.10/24"]
               }]
           securityContext:
@@ -36,11 +37,42 @@ spec:
             runAsGroup: 2000
             runAsNonRoot: true
             runAsUser: 2000
-        containers:
-          app:
-            image:
+        initContainers:
+          # qBittorrent has no environment variable for the listen interface. Without this
+          # setting the session listens on all interfaces, and peers also connect through
+          # eth0 (the cluster network), which is outside the VPN. Set net1 (multus-vpn) in
+          # the config file before each start. The Web UI keeps WebUI\Address=* and stays
+          # available on eth0 for the Service and the HTTPRoute.
+          # The script has no dollar sign, because Flux postBuild substitution reads it.
+          bind-vpn:
+            image: &image
               repository: ghcr.io/home-operations/qbittorrent
               tag: 5.3.1@sha256:fcdbc4ac4a66d8c205ac67e4fe1b578158aaee0a50369c3d04918977f4f359c4
+            command: ["/bin/sh", "-c"]
+            args:
+              - |
+                set -eu
+                if [ ! -f /config/qBittorrent/qBittorrent.conf ]; then
+                  mkdir -p /config/qBittorrent
+                  cp /defaults/qBittorrent.conf /config/qBittorrent/qBittorrent.conf
+                fi
+                sed -i -e '/^\[BitTorrent\]/,/^\[/{' -e '/^Session\\Interface=/d' -e '/^Session\\InterfaceName=/d' -e '}' /config/qBittorrent/qBittorrent.conf
+                grep -q '^\[BitTorrent\]' /config/qBittorrent/qBittorrent.conf || printf '\n[BitTorrent]\n' >> /config/qBittorrent/qBittorrent.conf
+                sed -i -e '/^\[BitTorrent\]/a Session\\InterfaceName=net1' -e '/^\[BitTorrent\]/a Session\\Interface=net1' /config/qBittorrent/qBittorrent.conf
+                grep -n '^Session\\Interface' /config/qBittorrent/qBittorrent.conf
+            securityContext: &securityContext
+              runAsNonRoot: true
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: {drop: ["ALL"]}
+            resources:
+              requests:
+                cpu: 10m
+              limits:
+                memory: 64Mi
+        containers:
+          app:
+            image: *image
             env:
               UMASK: "022"
               QBT_WEBUI_PORT: &port 80
@@ -63,11 +95,7 @@ spec:
                 spec:
                   failureThreshold: 30
                   periodSeconds: 10
-            securityContext:
-              runAsNonRoot: true
-              allowPrivilegeEscalation: false
-              readOnlyRootFilesystem: true
-              capabilities: {drop: ["ALL"]}
+            securityContext: *securityContext
             resources:
               requests:
                 cpu: 100m
