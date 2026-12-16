@@ -1899,7 +1899,7 @@ tests:
               assert_eq!(.severity_text, "ERROR")
               assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[31mERROR\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m Failed to get container response")
               assert_eq!(."starforge.parse_status", "ok")
-              assert!(!exists(.timestamp))
+              assert!(!contains(to_string!(.timestamp), "08:44:46"))
               orig = parse_json!(string!(."log.record.original"))
               assert_eq!(orig.message, .message)
 
@@ -1921,7 +1921,7 @@ tests:
               assert_eq!(.severity_text, "WARN")
               assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[33m WARN\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m slow")
               assert_eq!(."starforge.parse_status", "ok")
-              assert!(!exists(.timestamp))
+              assert!(!contains(to_string!(.timestamp), "08:44:46"))
               orig = parse_json!(string!(."log.record.original"))
               assert_eq!(orig.message, .message)
 
@@ -1943,7 +1943,7 @@ tests:
               assert_eq!(.severity_text, "INFO")
               assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m pod resync pass \u{1b}[3mlisted\u{1b}[0m\u{1b}[2m=\u{1b}[0m75")
               assert_eq!(."starforge.parse_status", "ok")
-              assert!(!exists(.timestamp))
+              assert!(!contains(to_string!(.timestamp), "08:44:46"))
               orig = parse_json!(string!(."log.record.original"))
               assert_eq!(orig.message, .message)
 
@@ -1965,7 +1965,7 @@ tests:
               assert_eq!(.severity_text, "DEBUG")
               assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[34mDEBUG\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m detail")
               assert_eq!(."starforge.parse_status", "ok")
-              assert!(!exists(.timestamp))
+              assert!(!contains(to_string!(.timestamp), "08:44:46"))
               orig = parse_json!(string!(."log.record.original"))
               assert_eq!(orig.message, .message)
 

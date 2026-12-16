@@ -264,6 +264,9 @@ if l_fmt == "logfmt" {
 # The pod pipeline sets the format `ansi-text` for a text line that starts with
 # an ANSI color sequence (kguardian broker, Rust tracing). The header is:
 #   ESC[2m<RFC 3339 time>ESC[0m ESC[32m LEVEL ESC[0m target: text
+# The time is an RFC 3339 time, or `YYYY-MM-DD HH:MM:SS` with no time zone
+# (kguardian controller). The block assigns no time zone and does not read or
+# change the event time.
 # The block removes the ANSI sequences from a temporary copy and reads the
 # level from the header at the start of that copy only. A level word in the
 # text is not read. The copy is not stored. `message` keeps the original
@@ -277,9 +280,12 @@ a_fmt = .starforge.format
 if is_null(a_fmt) { a_fmt = ."starforge.format" }
 if a_fmt == "ansi-text" {
   a_plain = replace(string(.message) ?? "", r'\x1b\[[0-9;]*m', "")
-  a_hdr, a_err = parse_regex(a_plain, r'^\s*\d{4}-\d\d-\d\dT[0-9:.]+(?:Z|[+-]\d\d:\d\d)\s+(?P<lvl>[A-Za-z]{3,8})(?:\s|$)')
+  a_hdr, a_err = parse_regex(a_plain, r'^\s*\d{4}-\d\d-\d\d(?:T[0-9:.]+(?:Z|[+-]\d\d:\d\d)| \d\d:\d\d:\d\d)\s+(?P<lvl>[A-Za-z]{3,8})(?:\s|$)')
   if a_err == null {
-    if is_null(."log.level") && is_null(.log.level) { ."log.level" = a_hdr.lvl }
+    if is_null(."log.level") && is_null(.log.level) {
+      ."log.level" = a_hdr.lvl
+      hdr_level_set = true
+    }
   }
   if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "ok" }
 }
