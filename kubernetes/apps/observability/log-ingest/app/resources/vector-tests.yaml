@@ -1041,7 +1041,7 @@ tests:
             source: |
               assert_eq!(.level, "err")
               assert_eq!(.severity_number, 17)
-  - name: journal container sample on deflector gets the level of hyperdrive
+  - name: journal container sample on deflector gets no level from PRIORITY
     inputs:
       - insert_at: agents
         type: log
@@ -1059,8 +1059,36 @@ tests:
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.level, "info")
+              assert!(!exists(.level))
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(."log.iostream", "stdout")
+              assert_eq!(.PRIORITY, "6")
+  - name: journal container INFO line on stderr of haos is info, not err
+    inputs:
+      - insert_at: agents
+        type: log
+        log_fields:
+          host: haos
+          source: journald
+          service: hassio_supervisor
+          message: '2026-12-16 06:46:53.969+01:00 INFO (MainThread) [supervisor.docker.app] Updating image'
+          PRIORITY: '3'
+          _TRANSPORT: journal
+          CONTAINER_NAME: hassio_supervisor
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.severity_text, "INFO")
               assert_eq!(.severity_number, 9)
+              assert_eq!(."log.iostream", "stderr")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.PRIORITY, "3")
+              assert_eq!(orig.message, .message)
+              assert!(!exists(orig."log.iostream"))
 
   # UniFi gateway formats (#1388). The sender IP gives the trust. The payload
   # gives the format. Real line shapes from VictoriaLogs.

@@ -41,7 +41,7 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 | `starforge.receipt_time` | Time when Vector received the entry. | shared VRL (`now()`), unless the caller set it |
 | `starforge.time_source` | Origin of the row time. `receipt`: the row time is the time when Vector received the entry. `event`: a format parser set the row time from the line. Syslog rows only. | caller (`log-ingest`), or format parser |
 | `syslog_timestamp` | Time in the syslog header (the envelope time). Syslog rows that `parse_syslog` accepts. | caller (`log-ingest`) |
-| `severity_text` | First present value of `level`, `severity`, `PRIORITY`, `lvl`, `log.level`, as received. | shared VRL |
+| `severity_text` | First present value of `level`, `severity`, `PRIORITY`, `lvl`, `log.level`, as received. `PRIORITY` is not read for a Docker container row from the journal. | shared VRL |
 | `severity_number` | OTel number 1-24. `0` if the value is not recognized or absent. | shared VRL |
 | `starforge.parse_status` | `ok`, `unsupported` or `malformed`. No row is dropped. | shared VRL; a format parser can overwrite it |
 | `log.record.original` | Full received entry as one JSON string. | caller (raw line), or shared VRL (`encode_json(.)`) |
@@ -88,7 +88,7 @@ The shared VRL does not set them.
 | `destination.port` | Destination port of a network event. |
 | `network.transport` | Protocol, for example `tcp`, `udp`. |
 | `user_agent.original` | User agent. |
-| `log.iostream` | `stdout` or `stderr` of a container. |
+| `log.iostream` | `stdout` or `stderr` of a container. For a Docker container row from the journal it comes from `PRIORITY` (3 `stderr`, 6 `stdout`). |
 | `starforge.duration` | Duration of a request or an event, in seconds. |
 | `action` | Firewall or DNS filter decision: `allowed` or `blocked`. It does not come from the severity. |
 | `dns.question.name` | Name in a DNS query. |
@@ -214,6 +214,40 @@ is not a header. That row uses `PRIORITY`. `message`, `PRIORITY`, the original
 copy and the receipt time do not change. The header regex is in two files:
 `log-ingest` `vector.yaml` (`agents`) and `normalize.vrl` (section c). Keep
 both the same.
+
+### Docker container rows from the journal
+
+The Docker `journald` log driver writes one journal entry for each container
+line. The entry has `CONTAINER_NAME`. The driver sets `PRIORITY` from the
+stream: 3 for stderr and 6 for stdout. Thus `PRIORITY` of such a row is the
+stream. It is not a severity. hyperdrive and the HAOS add-on send such rows.
+
+For a row with the source `journald` and `CONTAINER_NAME`:
+
+- `log.iostream` is `stderr` for `PRIORITY` 3 and `stdout` for `PRIORITY` 6.
+  `PRIORITY` stays in the row.
+- The callers (`journal_all` of hyperdrive-journal, `agents` of log-ingest) set
+  no `level` from `PRIORITY`.
+- The severity comes from the line. Section b2 reads the shapes of the Docker
+  container lines (JSON `level`, logfmt `level=`, Forgejo, Vector) and the
+  headers below. A level word at any other place in the text is not read.
+- A line with no level has `severity_number` 0 and no `severity_text`. This is
+  also true for a line on stderr.
+
+| Header | Source | Level |
+|---|---|---|
+| `YYYY-MM-DD hh:mm:ss[.fraction][zone] LEVEL ` | Home Assistant, Supervisor, ESPHome, Matter server | the word |
+| `[hh:mm:ss] LEVEL: ` | bashio (start scripts of the HAOS apps) | the word |
+| `[logger] LEVEL YYYY/MM/DD ` | evcc | the word |
+| `YYYY/MM/DD hh:mm:ss [level] pid#tid: ` | nginx error log | the word |
+| `[L] ` | OpenThread border router | `C` 22, `W` 13, `N` 10, `I` 9, `D` 5 |
+
+ANSI color sequences are removed from a temporary copy before the header is
+read. `message` keeps the original bytes.
+
+A traffic row of hyperdrive-journal (`ufw`, `firewall-bouncer`, `ssh`) is not a
+container row. `classify` sets `level` to the name of `PRIORITY` for it. A
+`caddy-site` row is a container row: its level is the `level` of the JSON line.
 
 The klog block of the shared VRL (#1394) sets `log.level` to the letter. Section
 c then maps it. The pod pipeline sets `starforge.format` = `klog` for a line

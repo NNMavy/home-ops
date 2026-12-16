@@ -2151,3 +2151,425 @@ tests:
             source: |
               assert_eq!(.severity_number, 0)
               assert!(!exists(."log.level"))
+
+  # Docker container rows from the journal. The Docker `journald` driver sets
+  # PRIORITY 3 for stderr and 6 for stdout. PRIORITY gives `log.iostream`. The
+  # severity comes from the line. Real line shapes from VictoriaLogs.
+  - name: journal container logfmt info line on stderr is info
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "time=\"2026-12-16T10:33:10Z\" level=info msg=\"capi metrics: sending\""
+          host: "haos"
+          source: "journald"
+          service: "crowdsec"
+          CONTAINER_NAME: "crowdsec"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(."starforge.format"))
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container JSON info line on stderr is info
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "{\"time\":\"2026-12-16T06:42:34+01:00\",\"level\":\"info\",\"msg\":\"received new repository job\"}"
+          host: "haos"
+          source: "journald"
+          service: "doco-cd"
+          CONTAINER_NAME: "doco-cd"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container JSON error line on stdout is error
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "{\"level\":\"error\",\"ts\":1797374653.75,\"logger\":\"layer4\",\"msg\":\"matching connection\"}"
+          host: "haos"
+          source: "journald"
+          service: "caddy-l4"
+          CONTAINER_NAME: "caddy-l4"
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.iostream", "stdout")
+              assert_eq!(.severity_text, "error")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.PRIORITY, "6")
+  - name: journal container line with no level has no severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026/12/15 23:58:46 [watchdog.executeEndpoint] Monitored group=home; success=true"
+          host: "haos"
+          source: "journald"
+          service: "gatus"
+          CONTAINER_NAME: "gatus"
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.iostream", "stdout")
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."log.level"))
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(.PRIORITY, "6")
+  - name: journal container stderr line with no level is not an error
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "s6-rc: info: service legacy-services successfully stopped"
+          host: "haos"
+          source: "journald"
+          service: "app_core_whisper"
+          CONTAINER_NAME: "app_core_whisper"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."log.iostream", "stderr")
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container ANSI line with a time zone reads the header level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "\u001b[32m2026-12-16 06:46:53.969+01:00 INFO (MainThread) [supervisor.docker.app] Updating image\u001b[0m"
+          host: "haos"
+          source: "journald"
+          service: "hassio_supervisor"
+          CONTAINER_NAME: "hassio_supervisor"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.severity_number, 9)
+              assert!(starts_with(string!(.message), "\u{1b}[32m2026-12-16"))
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container ANSI WARNING line is warn
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "\u001b[33m2026-12-16 00:51:33.255+01:00 WARNING (MainThread) [homeassistant.helpers.template] Template variable warning\u001b[0m"
+          host: "haos"
+          source: "journald"
+          service: "homeassistant"
+          CONTAINER_NAME: "homeassistant"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "WARNING")
+              assert_eq!(.severity_number, 13)
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container time with a comma fraction reads the header level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026-12-16 11:00:43,009 INFO devices: NTP request from AF0101..."
+          host: "haos"
+          source: "journald"
+          service: "app_5870b5ee_petlibro_local"
+          CONTAINER_NAME: "app_5870b5ee_petlibro_local"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container bashio line reads the header level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "[06:47:13] INFO: \u001b[32mService exited with code 0 (by signal 0)\u001b[0m"
+          host: "haos"
+          source: "journald"
+          service: "app_core_whisper"
+          CONTAINER_NAME: "app_core_whisper"
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."log.iostream", "stdout")
+              assert_eq!(.PRIORITY, "6")
+  - name: journal container evcc line reads the header level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "[site  ] ERROR 2026/12/16 08:49:05 ext 2 power: add[0]: i/o timeout"
+          host: "haos"
+          source: "journald"
+          service: "app_49686a9f_evcc"
+          CONTAINER_NAME: "app_49686a9f_evcc"
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.PRIORITY, "6")
+  - name: journal container nginx error line reads the header level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026/12/16 06:47:30 [error] 170#170: *149600 connect() failed (111: Connection refused) while connecting to upstream"
+          host: "haos"
+          source: "journald"
+          service: "app_core_nginx_proxy"
+          CONTAINER_NAME: "app_core_nginx_proxy"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "error")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container OpenThread warning letter is warn
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "[W] Nat64---------: No mapping found for the IPv4 address"
+          host: "haos"
+          source: "journald"
+          service: "app_core_openthread_border_router"
+          CONTAINER_NAME: "app_core_openthread_border_router"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "W")
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container OpenThread note letter is notice
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "[N] MeshForwarder-: Failed to send IPv6 UDP msg, error:NoAck"
+          host: "haos"
+          source: "journald"
+          service: "app_core_openthread_border_router"
+          CONTAINER_NAME: "app_core_openthread_border_router"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "N")
+              assert_eq!(.severity_number, 10)
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container level word in the text is not a header level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026-12-15 23:23:19.701 CNTRLR   [Node 015] ERROR in the text"
+          host: "haos"
+          source: "journald"
+          service: "app_core_zwave_js"
+          CONTAINER_NAME: "app_core_zwave_js"
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.PRIORITY, "6")
+  - name: journal container Frigate header still gives the level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "2026-12-16 13:39:05.908722314  [2026-12-16 14:39:05] frigate.video.ffmpeg           ERROR   : livingroom2: Unable to read frames from ffmpeg process."
+          host: "haos"
+          source: "journald"
+          service: "app_ccab4aaf_frigate"
+          CONTAINER_NAME: "app_ccab4aaf_frigate"
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(."log.iostream", "stdout")
+              assert_eq!(.PRIORITY, "6")
+  - name: journal container explicit level field wins over the line
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "{\"level\":\"info\",\"msg\":\"a\"}"
+          host: "haos"
+          source: "journald"
+          service: "x"
+          CONTAINER_NAME: "x"
+          PRIORITY: "3"
+          level: "warning"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "warning")
+              assert_eq!(.severity_number, 13)
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container row keeps an existing log.iostream
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "plain"
+          host: "haos"
+          source: "journald"
+          service: "x"
+          CONTAINER_NAME: "x"
+          PRIORITY: "3"
+          log.iostream: "stdout"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              # The test input gives the dotted key as a nested object.
+              assert_eq!(.log.iostream, "stdout")
+              assert!(!exists(."log.iostream"))
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container PRIORITY that is not 3 or 6 gives no stream and no severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "plain"
+          host: "haos"
+          source: "journald"
+          service: "x"
+          CONTAINER_NAME: "x"
+          PRIORITY: "4"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(."log.iostream"))
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.PRIORITY, "4")
+  - name: journal container broken JSON is malformed and kept
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "{\"level\":\"info\","
+          host: "haos"
+          source: "journald"
+          service: "x"
+          CONTAINER_NAME: "x"
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.parse_status", "malformed")
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.message, "{\"level\":\"info\",")
+              assert_eq!(.PRIORITY, "6")
+  - name: journal row with no CONTAINER_NAME keeps PRIORITY as the severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "time=\"2026-12-16T05:47:26Z\" level=info msg=\"13 decisions deleted\""
+          host: "hyperdrive"
+          source: "journald"
+          service: "crowdsec-firewall-bouncer.service"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "3")
+              assert_eq!(.severity_number, 17)
+              assert!(!exists(."log.iostream"))
+              assert!(!exists(."log.level"))
+  - name: CONTAINER_NAME on a row that is not from the journal changes nothing
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "[W] text"
+          host: "leia"
+          source: "docker"
+          service: "x"
+          CONTAINER_NAME: "x"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "3")
+              assert_eq!(.severity_number, 17)
+              assert!(!exists(."log.iostream"))

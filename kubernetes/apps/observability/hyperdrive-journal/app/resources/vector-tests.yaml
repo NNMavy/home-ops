@@ -382,6 +382,9 @@ tests:
               assert_eq!(._TRANSPORT, "syslog")
               assert_eq!(.SYSLOG_IDENTIFIER, "sshd")
               assert_eq!(.PRIORITY, "6")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert!(!exists(."log.iostream"))
               assert_eq!(.message, "Server listening on 0.0.0.0 port 22.")
     no_outputs_from: [geo, inbound_metric]
 
@@ -620,3 +623,148 @@ tests:
           - type: vrl
             source: |
               .name == "log_parse_events_total" && .tags == {"route": "journal", "source": "journald", "format": "none", "status": "ok"} && .counter.value == 1.0
+
+  # Severity of Docker container entries and of traffic rows. The Docker
+  # `journald` driver sets PRIORITY 3 for stderr and 6 for stdout.
+  - name: container info line on stderr is info, not err
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          _SYSTEMD_UNIT: docker.service
+          SYSLOG_IDENTIFIER: crowdsec
+          CONTAINER_NAME: crowdsec
+          PRIORITY: '3'
+          message: 'time="2026-12-16T10:33:10Z" level=info msg="capi metrics: sending"'
+    outputs:
+      - extract_from: normalize_journal
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."service.name", "crowdsec")
+              assert!(!exists(.level))
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(.PRIORITY, "3")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.PRIORITY, "3")
+              assert_eq!(orig.message, .message)
+
+  - name: container JSON line on stderr gets the level of the line
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          _SYSTEMD_UNIT: docker.service
+          SYSLOG_IDENTIFIER: doco-cd
+          CONTAINER_NAME: doco-cd
+          PRIORITY: '3'
+          message: '{"time":"2026-12-16T06:42:34+01:00","level":"info","msg":"received new repository job"}'
+    outputs:
+      - extract_from: normalize_journal
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."log.iostream", "stderr")
+
+  - name: container line with no level has no severity
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          _SYSTEMD_UNIT: docker.service
+          SYSLOG_IDENTIFIER: gatus
+          CONTAINER_NAME: gatus
+          PRIORITY: '6'
+          message: '2026/12/15 23:58:46 [watchdog.executeEndpoint] Monitored group=home; success=true'
+    outputs:
+      - extract_from: normalize_journal
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(."log.iostream", "stdout")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: caddy access row gets the level name of the line
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: journal
+          SYSLOG_IDENTIFIER: caddy-l4
+          CONTAINER_NAME: caddy-l4
+          PRIORITY: '6'
+          message: '{"level":"info","ts":1.7e9,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"172.18.0.2","client_ip":"8.8.8.8","method":"GET","host":"hyperdrive-gatus.codewalker.dev","uri":"/"},"status":200}'
+    outputs:
+      - extract_from: normalize_traffic
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."event.name", "caddy-site")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."log.iostream", "stdout")
+              assert_eq!(.PRIORITY, "6")
+              assert_eq!(.http_status, 200)
+
+  - name: ufw row gets the level name of PRIORITY
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          PRIORITY: '4'
+          message: '[UFW BLOCK] IN=ens16 OUT= SRC=8.8.8.8 DST=1.2.3.4 PROTO=TCP DPT=22'
+    outputs:
+      - extract_from: normalize_traffic
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."event.name", "ufw")
+              assert_eq!(.level, "warning")
+              assert_eq!(.severity_text, "warning")
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.PRIORITY, "4")
+              assert!(!exists(."log.iostream"))
+
+  - name: firewall bouncer row gets the level name of PRIORITY
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: kernel
+          PRIORITY: '4'
+          message: 'crowdsec: IN=ens16 OUT= SRC=8.8.8.8 DST=1.2.3.4 PROTO=TCP DPT=22'
+    outputs:
+      - extract_from: normalize_traffic
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."event.name", "firewall-bouncer")
+              assert_eq!(.severity_text, "warning")
+              assert_eq!(.severity_number, 13)
+
+  - name: traffic row with no PRIORITY has no severity
+    inputs:
+      - insert_at: classify
+        type: log
+        log_fields:
+          _TRANSPORT: syslog
+          SYSLOG_IDENTIFIER: sshd
+          message: 'Accepted publickey for root from 8.8.8.8 port 5000 ssh2'
+    outputs:
+      - extract_from: normalize_traffic
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.level))
+              assert_eq!(.severity_number, 0)

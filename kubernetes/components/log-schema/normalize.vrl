@@ -15,7 +15,8 @@
 #   - Each target is set only if it is absent. Exception: `host.name` and
 #     `k8s.node.name` of a pod event always come from the node name.
 #
-# Order: a original copy, b identity fields, b2 Docker lines, b3 klog and
+# Order: a original copy, b identity fields, b1 journal container rows,
+# b2 Docker lines, b3 klog and
 # Connect severity, b4 Kubernetes logfmt severity, b5 ANSI text severity,
 # c severity, c2 header level check, d receipt time and
 # parse status, e format parsers.
@@ -55,6 +56,26 @@ if exists(.service) && !exists(."service.name") {
   ."service.name" = del(.service)
 }
 
+# --- b1. Docker container rows from the journal -------------------------------
+# The Docker `journald` log driver writes one journal entry for each container
+# line. The entry has `CONTAINER_NAME`. The driver sets `PRIORITY` from the
+# stream: 3 for stderr and 6 for stdout. Thus `PRIORITY` of such a row is the
+# stream. It is not a severity. This block sets `log.iostream` from it.
+# `PRIORITY` stays in the row. Section b2 reads the level from the line, and
+# section c does not read `PRIORITY` for such a row. A line with no level has
+# severity_number 0.
+j_src = ."starforge.source"
+if is_null(j_src) { j_src = .starforge.source }
+j_container = j_src == "journald" && is_string(.CONTAINER_NAME)
+if j_container && is_null(."log.iostream") && is_null(.log.iostream) {
+  j_prio = strip_whitespace(to_string(.PRIORITY) ?? "")
+  if j_prio == "3" {
+    ."log.iostream" = "stderr"
+  } else if j_prio == "6" {
+    ."log.iostream" = "stdout"
+  }
+}
+
 # --- b2. Docker container lines (#1392) --------------------------------------
 # The Vector agent of a Docker host sets the format `docker` on the rows of the
 # `docker_logs` source. `message` is the raw line. One line is one of these:
@@ -68,9 +89,19 @@ if exists(.service) && !exists(."service.name") {
 # never changes `message` or an existing field. Each HTTP, user agent and
 # duration target is set only if it is absent, as a flat key or as a nested
 # object.
+# The block also runs for a container row from the journal (section b1) that
+# has no format. Such a row can also have one of these headers. The block
+# reads them from a temporary copy with no ANSI color sequences:
+#   - `YYYY-MM-DD hh:mm:ss[.fraction][zone] LEVEL ` (Home Assistant, the
+#     Supervisor, ESPHome, the Matter server),
+#   - `[hh:mm:ss] LEVEL: ` (bashio, the start scripts of the HAOS apps),
+#   - `[logger] LEVEL YYYY/MM/DD ` (evcc),
+#   - `YYYY/MM/DD hh:mm:ss [level] pid#tid: ` (nginx error log),
+#   - `[L] ` where `L` is C, W, N, I or D (OpenThread border router).
+# Only a level at the header position is read. A level word in the text is not.
 b_fmt = ."starforge.format"
 if is_null(b_fmt) { b_fmt = .starforge.format }
-if b_fmt == "docker" {
+if b_fmt == "docker" || (j_container && is_null(b_fmt)) {
   d_line = strip_whitespace(string(.message) ?? "")
   d_status = "ok"
   d_file = null
@@ -134,6 +165,22 @@ if b_fmt == "docker" {
       if d_err == null {
         # Vector.
         d_level = d_v.lvl
+      } else if j_container {
+        j_plain = replace(d_line, r'\x1b\[[0-9;]*m', "")
+        j_m, j_err = parse_regex(j_plain, r'^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?\s+(?P<lvl>TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|CRITICAL|FATAL)(?:\s|$)')
+        if j_err != null {
+          j_m, j_err = parse_regex(j_plain, r'^\[\d\d:\d\d:\d\d\] (?P<lvl>TRACE|DEBUG|INFO|NOTICE|WARNING|ERROR|FATAL): ')
+        }
+        if j_err != null {
+          j_m, j_err = parse_regex(j_plain, r'^\[[^\]]{1,16}\] (?P<lvl>TRACE|DEBUG|INFO|WARN|ERROR|FATAL) \d{4}/\d\d/\d\d ')
+        }
+        if j_err != null {
+          j_m, j_err = parse_regex(j_plain, r'^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d \[(?P<lvl>debug|info|notice|warn|error|crit|alert|emerg)\] \d+#\d+: ')
+        }
+        if j_err != null {
+          j_m, j_err = parse_regex(j_plain, r'^\[(?P<lvl>[CWNID])\] ')
+        }
+        if j_err == null { d_level = j_m.lvl }
       }
     }
   }
@@ -300,7 +347,8 @@ if a_fmt == "ansi-text" {
 #   2. the level of a trusted application header in a journald message
 #      (Frigate: `<time>  [<local time>] <logger>  <LEVEL> :`), only if the row
 #      has no `lvl` and no `log.level`. The header word is `severity_text`.
-#   3. `PRIORITY` (journald transport priority)
+#   3. `PRIORITY` (journald transport priority). Not for a Docker container
+#      row from the journal (section b1): there `PRIORITY` is the stream.
 #   4. `lvl`, `log.level`
 # A level word that is not at the header position gives no header level. The
 # row then uses `PRIORITY`. `message` never changes.
@@ -316,7 +364,7 @@ if !exists(.severity_text) && !exists(.severity_number) {
       if h_err == null { sev = h_m.lvl }
     }
   }
-  if is_null(sev) {
+  if is_null(sev) && !j_container {
     sev = .PRIORITY
     is_prio = !is_null(sev)
   }
@@ -352,11 +400,11 @@ if !exists(.severity_text) && !exists(.severity_number) {
         "trace": 1, "t": 1,
         "debug": 5, "d": 5,
         "info": 9, "information": 9, "informational": 9, "i": 9,
-        "notice": 10,
+        "notice": 10, "n": 10,
         "warn": 13, "warning": 13, "w": 13,
         "err": 17, "error": 17, "e": 17,
         "fatal": 21, "f": 21,
-        "crit": 22, "critical": 22,
+        "crit": 22, "critical": 22, "c": 22,
         "alert": 23,
         "emerg": 24, "emergency": 24, "panic": 24
       }
