@@ -2522,7 +2522,7 @@ tests:
           message: "{\"level\":\"info\",\"msg\":\"a\"}"
           host: "leia"
           source: "docker"
-          format: "docker"
+          starforge.format: "docker"
           service: "x"
           log.level: "warning"
     outputs:
@@ -2534,6 +2534,7 @@ tests:
               assert_eq!(.severity_number, 13)
               assert_eq!(.log.level, "warning")
               assert!(!exists(."log.level"))
+              assert_eq!(."starforge.parse_status", "ok")
   - name: journal container row keeps an existing log.iostream
     inputs:
       - insert_at: normalize
