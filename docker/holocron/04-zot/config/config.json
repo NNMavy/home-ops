@@ -108,6 +108,9 @@
       }
     },
     "address": "0.0.0.0",
+    "compat": [
+      "docker2s2"
+    ],
     "auth": {
       "apikey": true,
       "htpasswd": {
