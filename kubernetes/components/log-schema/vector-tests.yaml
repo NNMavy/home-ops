@@ -2474,6 +2474,66 @@ tests:
               assert_eq!(.severity_number, 13)
               assert_eq!(."log.iostream", "stderr")
               assert_eq!(.PRIORITY, "3")
+  - name: journal container existing log.level wins over the line
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "{\"level\":\"info\",\"msg\":\"a\"}"
+          host: "haos"
+          source: "journald"
+          service: "x"
+          CONTAINER_NAME: "x"
+          PRIORITY: "3"
+          log.level: "warning"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "warning")
+              assert_eq!(.severity_number, 13)
+              # The test input gives the dotted key as a nested object.
+              assert_eq!(.log.level, "warning")
+              assert!(!exists(."log.level"))
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(.PRIORITY, "3")
+  - name: journal container existing flat log.level wins over the line
+    inputs:
+      - insert_at: normalize
+        type: vrl
+        source: |
+          . = {"message": "{\"level\":\"info\",\"msg\":\"a\"}", "host": "haos", "source": "journald", "service": "x", "CONTAINER_NAME": "x", "PRIORITY": "3"}
+          ."log.level" = "warning"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "warning")
+              assert_eq!(.severity_number, 13)
+              assert_eq!(."log.level", "warning")
+              assert_eq!(."log.iostream", "stderr")
+  - name: Docker row existing nested log.level wins over the line
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "{\"level\":\"info\",\"msg\":\"a\"}"
+          host: "leia"
+          source: "docker"
+          format: "docker"
+          service: "x"
+          log.level: "warning"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "warning")
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.log.level, "warning")
+              assert!(!exists(."log.level"))
   - name: journal container row keeps an existing log.iostream
     inputs:
       - insert_at: normalize

@@ -185,7 +185,9 @@ if b_fmt == "docker" || (j_container && is_null(b_fmt)) {
     }
   }
 
-  if !is_null(d_level) && is_null(."log.level") {
+  # An existing `log.level` wins over the level of the line, as a flat key or
+  # as a nested object.
+  if !is_null(d_level) && is_null(."log.level") && is_null(.log.level) {
     ."log.level" = d_level
     hdr_level_set = true
   }
