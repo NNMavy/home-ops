@@ -211,6 +211,26 @@ The klog block of the shared VRL (#1394) sets `log.level` to the letter. Section
 c then maps it. The pod pipeline sets `starforge.format` = `klog` for a line
 with a klog header.
 
+### Pod format precedence
+
+The pod pipeline gives each line one format. It checks in this order:
+
+1. JSON object. The application fields (`level`, `severity`, `lvl`) win.
+2. klog header. The letter gives `log.level`.
+3. logfmt line that starts with `key=` and has a standalone `level=` key. The
+   value gives `log.level`. A level word in a quoted `msg` is not read.
+4. ANSI text. The line starts with an ANSI color sequence (kguardian broker).
+   The shared VRL removes the sequences from a temporary copy and reads the
+   level word that follows the time at the start of the copy. `message` and
+   `log.record.original` keep the original bytes with the sequences.
+
+A parser sets `log.level` only if the row has none. Section c then reads the
+first present field of `level`, `severity`, `PRIORITY`, `lvl`, `log.level`.
+A level word in the message text is never read. A line with no header level
+has `severity_number` 0 and no `severity_text`. A level that the map does not
+know (for example `LOUD` or number 35) also gives `severity_number` 0, and
+`severity_text` keeps the value. Such a row is not dropped.
+
 1Password Connect (`connect-api`, `connect-sync`) writes a number in `level`:
 1 error, 2 warning, 3 info. These numbers differ from pino and syslog. The
 shared VRL reads them only if `kubernetes.container_image` starts with
