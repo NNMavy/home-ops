@@ -108,41 +108,45 @@ The Talos `auditd` service is the largest log source. It started to send rows on
 
 This section is a measurement and a runbook. The repository has no change that stops the volume. Do not drop audit rows, weaken the audit policy, change the retention or change the claim size to hide this volume. Each of these actions needs a decision from the owner.
 
-### Measured values (15 December 2026)
+### Measured values (15 December 2026, 17:00 to 23:00 UTC)
 
-| Value | Result | Query or source |
-| --- | --- | --- |
-| Claim capacity | 20,952,821,760 bytes (about 19.5 GiB, the `20Gi` claim) | `kubelet_volume_stats_capacity_bytes` |
-| Used before the audit rows (14:00 UTC) | 966 MB | `kubelet_volume_stats_used_bytes` |
-| Used at 21:00 UTC | 1,873 MB | `kubelet_volume_stats_used_bytes` |
-| Growth, 14:00 to 21:00 UTC | 129.6 MB/hour, 3.11 GB/day | Calculated from the two values above |
-| Ingest rate, 1 hour average | 899 rows/second, 3.24 million rows/hour | `sum(rate(vl_rows_ingested_total[1h]))` |
-| `auditd` rows, 17:00 to 21:00 UTC | 2.41 million rows/hour on average, 2.28 to 2.71 million rows/hour | LogsQL query 1 |
-| Size of one row on disk | About 54 bytes (growth divided by `auditd` rows) | Calculated. This is an estimate. |
-| `auditd` rows in one node-hour, peak | 2,329,405 (k8s-1, 21:00 UTC) | LogsQL query 1 |
+Use six complete hours after the audit feed started. Include 17:00 and exclude 23:00. Each hour below starts at the time in the first column.
 
-`auditd` rows in each node-hour (UTC, 15 December). The 16:00 hour is partial.
+| Hour (UTC) | k8s-0 | k8s-1 | k8s-2 | All nodes |
+| --- | ---: | ---: | ---: | ---: |
+| 17:00 | 80,632 | 1,057,150 | 1,144,435 | 2,282,217 |
+| 18:00 | 126,011 | 1,303,065 | 1,169,328 | 2,598,404 |
+| 19:00 | 163,745 | 1,140,866 | 760,147 | 2,064,758 |
+| 20:00 | 171,303 | 1,942,890 | 595,598 | 2,709,791 |
+| 21:00 | 33,819 | 2,466,202 | 469,796 | 2,969,817 |
+| 22:00 | 5,530 | 2,362,158 | 318,778 | 2,686,466 |
 
-| Hour | k8s-0 | k8s-1 | k8s-2 |
-| --- | --- | --- | --- |
-| 16:00 | 35,298 | 682,284 | 347,561 |
-| 17:00 | 80,632 | 1,057,150 | 1,144,435 |
-| 18:00 | 126,011 | 1,303,065 | 1,169,328 |
-| 19:00 | 163,745 | 1,140,866 | 760,147 |
-| 20:00 | 171,303 | 1,942,890 | 595,598 |
-| 21:00 | 22,903 | 2,329,405 | 403,984 |
+LogsQL query 1 gives 15,311,453 `auditd` rows across all three nodes. Add the three node counts for each hour before you calculate the range and the mean.
+The total rate was 2,064,758 to 2,969,817 rows/hour. The mean was 2,551,909 rows/hour.
+
+The single PVC `server-volume-victoria-logs-server-0` holds data from **all sources**, not only `auditd`.
+The node that reports PVC use is not the only source of logs. Do not divide PVC growth by the audit row count.
+
+| PVC measurement | Bytes |
+| --- | ---: |
+| Capacity at both endpoints | 20,952,821,760 |
+| Used at 17:00 UTC | 1,274,994,688 |
+| Used at 23:00 UTC | 2,188,357,632 |
+| Net growth in six hours | 913,362,944 |
 
 ### Thresholds
 
-The growth rate is 3.11 GB/day. The claim is 20.95 GB. Assume that the rate does not change.
+Multiply the six-hour change by four to get the daily rate: 3,653,451,776 bytes/day (152.23 MB/hour or 3.653 GB/day).
+Use decimal MB and GB. Calculate with bytes before you round the results.
 
-| Point | Used | Days from 21:00 UTC |
-| --- | --- | --- |
-| 80% of the claim (warning) | 16.8 GB | 4.8 |
-| 100% of the claim | 20.95 GB | 6.1 |
-| 14 days of data at this rate | 43.6 GB | Not possible with this claim |
+| Capacity threshold | Used bytes | Days from 23:00 UTC on 15 December |
+| --- | ---: | ---: |
+| 80% | 16,762,257,408 | 3.99 |
+| 100% | 20,952,821,760 | 5.14 |
 
-The effective retention is about 6.7 days at the claim limit (20.95 GB divided by 3.11 GB/day). The configured retention is 14 days. If the rate does not fall, the volume fills in about 6 days, before the first row is old enough to expire. A full volume stops the writes of all log sources, not only `auditd`.
+For each threshold, subtract the used bytes at 23:00 from the threshold in bytes. Divide the difference by the daily rate.
+At this rate, 14 days of net growth require 51.15 GB before any safety margin. The claim cannot hold that much data.
+These projections assume constant net growth. They do not predict the actual retention period. A full volume can stop writes from all sources.
 
 ### What the rows are
 
@@ -197,21 +201,22 @@ kubelet_volume_stats_capacity_bytes{persistentvolumeclaim="server-volume-victori
 sum(rate(vl_rows_ingested_total[1h]))
 ```
 
-To calculate the days to full, use a range query of the used bytes for at least 6 hours. Divide the free bytes (capacity minus used) by the growth for each day. Compare the result with the thresholds above.
+To reproduce the table, use `[2026-12-15T17:00:00Z,2026-12-15T23:00:00Z)` as the `_time:` interval for LogsQL query 1.
+Evaluate both PVC queries at the start and end of that interval. Check that the capacity did not change.
+For a new estimate, use the same complete hours for both data sources. Use at least six hours. Check the current free space before any capacity decision.
 
 ### Recommendations
 
 These items need a decision from the owner. This README does not change them.
 
 1. Fix the SELinux label of the DRBD volume of the claim, or the Talos SELinux setup. This can stop the `AVC` loop at the source. Measure the rate again after the change with query 1.
-2. Decide the target for the effective retention. For 14 days at 3.11 GB/day, the claim must hold at least 44 GB, with a margin. Or accept a shorter retention for all logs. Do this only with an explicit decision.
+2. Decide the target for the effective retention. Allow 51.15 GB for 14 days at the measured rate. Add a safety margin. Or accept a shorter retention for all logs. Do this only with an explicit decision.
 3. Set a limit on the disk use of VictoriaLogs (`retentionMaxDiskSpaceUsageBytes`, in the `server` values). The limit makes the server delete old data before the disk is full. Verify the flag name and the behavior in the documentation of the deployed version first. The current release does not set it.
-4. Add an alert for the volume at 80% (`kubelet_volume_stats_used_bytes` divided by `kubelet_volume_stats_capacity_bytes` more than 0.8). The alert gives about 1 day of warning at this rate.
+4. Add an alert for the volume at 80% (`kubelet_volume_stats_used_bytes` divided by `kubelet_volume_stats_capacity_bytes` more than 0.8). At the measured rate, the interval from 80% to full is 1.15 days.
 
 ### Residual risks
 
-- The size of a row is an estimate from the growth of the volume. Compression and the mix of record types can change it.
-- The rate changes between hours (2.1 to 2.7 million `auditd` rows/hour). The thresholds use the average of 7 hours. Measure again before you decide.
-- The cause of the 3,120 repeated `AVC` messages is not found.
-- The feedback loop is not proven. No time interval shows the loop off.
-- The volume can fill in about 6 days. A full volume stops the log write for all sources.
+- Compression, compaction, expiry and the mix of sources can change net growth. Repeat the measurement before a capacity decision.
+- The cause of the 3,120 repeated `AVC` messages is unknown.
+- The data does not prove a feedback loop. No comparison interval excludes the suspected loop.
+- The volume can fill before 14 days. A full volume can stop writes from all sources.
