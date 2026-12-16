@@ -85,7 +85,7 @@ spec:
             main:
               image:
                 repository: ghcr.io/immich-app/immich-server
-                tag: "v3.4.2"
+                tag: "v3.4.3"
               env:
                 # v3.4.2 regression: with the default IMMICH_HOST (::) the Prometheus
                 # exporter rejects every scrape with 400 Bad Request.
@@ -140,7 +140,7 @@ spec:
                 privileged: true
               image:
                 repository: ghcr.io/immich-app/immich-machine-learning
-                tag: "v3.4.1-openvino"
+                tag: "v3.4.3-openvino"
               resources:
                 claims:
                   - name: gpu
