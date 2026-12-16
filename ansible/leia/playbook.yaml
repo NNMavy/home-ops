@@ -52,6 +52,22 @@
             executable: /bin/bash
             creates: /usr/bin/docker
 
+    - name: ssh
+      tags:
+        - ssh
+      block:
+        # The file name starts with 01, because sshd uses the first value that it reads.
+        # A later file (for example 50-cloud-init.conf) cannot enable passwords again.
+        - name: ssh | Disable password authentication
+          ansible.builtin.copy:
+            dest: /etc/ssh/sshd_config.d/01-hardening.conf
+            content: |
+              PasswordAuthentication no
+            owner: root
+            group: root
+            mode: "0644"
+          notify: Restart ssh.socket
+
     - name: timesyncd
       tags:
         - timesyncd
