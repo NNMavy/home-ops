@@ -1126,3 +1126,267 @@ tests:
             source: |
               keys = keys!(.tags)
               length(keys) == 3 && !contains(encode_json(.tags), "unique-pod") && !contains(encode_json(.tags), "203.0.113.9")
+
+  # --- ANSI header with a local time and no time zone (KGuardian controller) ---
+
+  - name: kguardian controller ERROR header with a local time gets severity 17
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m Failed to get container response"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(."starforge.format", "ansi-text")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "controller")
+              assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[31mERROR\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m Failed to get container response")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "kubernetes", "format": "ansi-text", "status": "ok"} && .counter.value == 1.0
+
+  - name: kguardian controller WARN header with a local time gets severity 13
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m slow"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "WARN")
+              assert_eq!(."starforge.format", "ansi-text")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "controller")
+              assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[33m WARN\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m slow")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "kubernetes", "format": "ansi-text", "status": "ok"} && .counter.value == 1.0
+
+  - name: kguardian controller INFO header with a local time gets severity 9
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m pod resync pass \u001b[3mlisted\u001b[0m\u001b[2m=\u001b[0m75"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(."starforge.format", "ansi-text")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "controller")
+              assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m pod resync pass \u{1b}[3mlisted\u{1b}[0m\u{1b}[2m=\u{1b}[0m75")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "kubernetes", "format": "ansi-text", "status": "ok"} && .counter.value == 1.0
+
+  - name: kguardian controller DEBUG header with a local time gets severity 5
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[34mDEBUG\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m detail"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 5)
+              assert_eq!(.severity_text, "DEBUG")
+              assert_eq!(."starforge.format", "ansi-text")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "controller")
+              assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[34mDEBUG\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m detail")
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "kubernetes", "format": "ansi-text", "status": "ok"} && .counter.value == 1.0
+
+  - name: kguardian controller RFC 3339 header keeps its severity
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16T08:44:46.100000Z\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m x"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+
+  - name: kguardian controller header with an invalid timestamp has no severity
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026/12/16 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m16-12-2026 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16 08:44\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16 08:4x:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert_eq!(."starforge.format", "ansi-text")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: kguardian controller explicit JSON level wins over the local time header
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"level":"info","msg":"x"}'
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert!(!exists(."starforge.format"))
+
+  - name: kguardian controller level word in the text does not set the level
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m ERROR level=error WARN in text"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[2mkguardian::x\u001b[0m\u001b[2m:\u001b[0m ERROR WARN in text and no header level"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: controller
+            pod_name: kguardian-controller-abc
+            pod_namespace: kguardian
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert!(!exists(."log.level"))

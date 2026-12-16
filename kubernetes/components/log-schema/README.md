@@ -229,7 +229,9 @@ The pod pipeline gives each line one format. It checks in this order:
    value gives `log.level`. A level word in a quoted `msg` is not read.
 4. ANSI text. The line starts with an ANSI color sequence (kguardian broker).
    The shared VRL removes the sequences from a temporary copy and reads the
-   level word that follows the time at the start of the copy. `message` and
+   level word that follows the time at the start of the copy. The time is
+   RFC 3339 or `YYYY-MM-DD HH:MM:SS` with no zone (kguardian controller). The
+   parser does not assign a zone and does not change the event time. `message` and
    `log.record.original` keep the original bytes with the sequences.
 
 A parser sets `log.level` only if the row has none. Section c then reads the
