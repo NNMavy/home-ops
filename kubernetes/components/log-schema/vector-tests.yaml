@@ -1877,3 +1877,277 @@ tests:
               } else {
                 assert_eq!(."starforge.parse_status", "ok")
               }
+
+  # --- b5. ANSI header with a local time and no time zone (KGuardian controller) ---
+  # The controller writes `YYYY-MM-DD HH:MM:SS` with no zone. Header levels only.
+
+  - name: ansi-text local time header ERROR gets severity 17 and keeps the bytes
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m Failed to get container response"
+          kubernetes:
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[31mERROR\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m Failed to get container response")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(.timestamp))
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+
+  - name: ansi-text local time header WARN gets severity 13 and keeps the bytes
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[33m WARN\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m slow"
+          kubernetes:
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "WARN")
+              assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[33m WARN\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m slow")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(.timestamp))
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+
+  - name: ansi-text local time header INFO gets severity 9 and keeps the bytes
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m pod resync pass \u001b[3mlisted\u001b[0m\u001b[2m=\u001b[0m75"
+          kubernetes:
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m pod resync pass \u{1b}[3mlisted\u{1b}[0m\u{1b}[2m=\u{1b}[0m75")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(.timestamp))
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+
+  - name: ansi-text local time header DEBUG gets severity 5 and keeps the bytes
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[34mDEBUG\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m detail"
+          kubernetes:
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 5)
+              assert_eq!(.severity_text, "DEBUG")
+              assert_eq!(.message, "\u{1b}[2m2026-12-16 08:44:46\u{1b}[0m \u{1b}[34mDEBUG\u{1b}[0m \u{1b}[2mkguardian::pod_watcher\u{1b}[0m\u{1b}[2m:\u{1b}[0m detail")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert!(!exists(.timestamp))
+              orig = parse_json!(string!(."log.record.original"))
+              assert_eq!(orig.message, .message)
+
+  - name: ansi-text RFC 3339 header still gets its level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16T08:44:46.100000Z\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mapi::add\u001b[0m\u001b[2m:\u001b[0m x"
+          kubernetes:
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: ansi-text header with an invalid timestamp has no severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026/12/16 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"
+          kubernetes:
+            pod_node_name: k8s-2
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m16-12-2026 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"
+          kubernetes:
+            pod_node_name: k8s-2
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"
+          kubernetes:
+            pod_node_name: k8s-2
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16 08:44\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"
+          kubernetes:
+            pod_node_name: k8s-2
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16 08:4x:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"
+          kubernetes:
+            pod_node_name: k8s-2
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16  08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"
+          kubernetes:
+            pod_node_name: k8s-2
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2myesterday 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"
+          kubernetes:
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert!(!exists(."log.level"))
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: ansi-text local time header does not replace an explicit level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          level: "info"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m Failed to get container response"
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          severity: "warning"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m Failed to get container response"
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          log.level: "debug"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m Failed to get container response"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "info")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "warning")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 5)
+              assert_eq!(.severity_text, "debug")
+
+  - name: ansi-text local time header with a level word only in the text keeps the header level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[32m INFO\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m ERROR level=error WARN in text"
+          kubernetes:
+            pod_node_name: k8s-2
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[2mkguardian::x\u001b[0m\u001b[2m:\u001b[0m ERROR WARN in text and no header level"
+          kubernetes:
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert!(!exists(."log.level"))
+
+  - name: ansi-text local time header with an unsupported level is unsupported
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "ansi-text"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[35mLOUD\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m text"
+          kubernetes:
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert_eq!(.severity_text, "LOUD")
+              assert_eq!(."starforge.parse_status", "unsupported")
+
+  - name: local time header is not read for other formats
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "other"
+          message: "\u001b[2m2026-12-16 08:44:46\u001b[0m \u001b[31mERROR\u001b[0m \u001b[2mkguardian::pod_watcher\u001b[0m\u001b[2m:\u001b[0m Failed to get container response"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."log.level"))
