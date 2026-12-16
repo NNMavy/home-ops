@@ -24,6 +24,22 @@ This file is the canonical, agent-independent source of repository policy. Essen
 - Application workloads normally use Flux HelmReleases with `spec.chartRef` pointing to a per-app `OCIRepository` in `ocirepository.yaml`. Follow the add-app skill for scaffolding; existing raw manifests and operator-managed resources are not automatically violations.
 - Keep component-specific documentation alongside its configuration. Do not copy another home-ops repository's paths, architecture, or operational commands without checking this tree.
 
+## Writing style
+
+Write all text for humans in ASD-STE100 Simplified Technical English (STE). This includes documentation, commit messages, pull request and issue text, review comments, and code comments.
+
+- Use only approved STE words with their approved meaning. Technical names and technical verbs (for example: commit, deploy, Kubernetes, HelmRelease) are permitted.
+- Use one word for one meaning. Use the same term for the same thing every time.
+- Keep sentences short: procedural sentences 20 words maximum, descriptive sentences 25 words maximum.
+- Write one instruction in each sentence. Use the imperative (command) form for instructions.
+- Use the active voice. Use the passive voice only when you cannot avoid it.
+- Use only these verb tenses: simple present, simple past, simple future, and the infinitive. Do not use the -ing form of a verb as a verb or noun.
+- Put a warning or caution before the step that it applies to.
+- Keep paragraphs short: six sentences maximum, one topic for each paragraph.
+- Use articles ("the", "a") and do not omit words to make sentences shorter.
+- Do not change code, commands, file paths, identifiers, log output, or quoted text to agree with STE.
+- Do not rewrite existing text only to agree with STE. Apply STE to the text that you add or change.
+
 ## Secrets and operational safety
 
 - Never commit plaintext credentials, resolved secrets, kubeconfigs, or Talos client configuration. Kubernetes application secrets normally come from External Secrets backed by 1Password; keep secret values out of inline Helm values.
