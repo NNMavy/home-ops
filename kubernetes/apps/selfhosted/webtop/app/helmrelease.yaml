@@ -35,7 +35,7 @@ spec:
             # VSCodium, chezmoi): https://git.codewalker.dev/starforge/containers
             image:
               repository: registry.codewalker.dev/starforge/webtop
-              tag: ubuntu-xfce-c069b8aa-ls16@sha256:999ec48c45a554d8a8a0df3445787c1c6db6983c86eaecbc96c5b57a65d4f27a
+              tag: ubuntu-xfce-14282511-ls17@sha256:d8f917d8edd452f9506f68449c92b53ea4a3addf0e9f63f6a758e86e3b312df3
             env:
               PGID: "2000"
               PUID: "2000"
