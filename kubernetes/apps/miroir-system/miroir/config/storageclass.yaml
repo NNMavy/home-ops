@@ -61,6 +61,12 @@ metadata:
 provisioner: miroir.home-operations.com
 volumeBindingMode: WaitForFirstConsumer
 allowVolumeExpansion: true
+# Talos does not label a new ext4 CSI volume. Each pod write to unlabeled_t
+# then makes one SELinux AVC audit record. Only the Kopiur mover cache uses
+# this class, and that cache is a new volume for each backup run.
+# https://docs.siderolabs.com/talos/v1.14/security/selinux
+mountOptions:
+  - context=system_u:object_r:ephemeral_t:s0
 parameters:
   miroir.home-operations.com/pool: fast
   miroir.home-operations.com/replicas: "1"
