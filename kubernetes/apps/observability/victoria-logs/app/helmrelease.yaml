@@ -16,7 +16,7 @@ spec:
         insert.maxLineSizeBytes: "1048576"
       persistentVolume:
         enabled: true
-        size: 20Gi
+        size: 75Gi
         storageClassName: miroir-slow
       retentionPeriod: 14d
       route:
