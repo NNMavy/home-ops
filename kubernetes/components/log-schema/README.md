@@ -34,7 +34,7 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 | `k8s.node.name` | Node name. Pod events only. | shared VRL, from `kubernetes.pod_node_name` |
 | `starforge.source` | Transport: `talos`, `talos-kernel`, `syslog`, `unifi`, `unifi-cef`, `journald`, `docker`, `file`, `kmsg` ... | caller sets `source`; shared VRL moves it |
 | `service.name` | Service, unit, container or app name. | caller sets `service`; shared VRL moves it |
-| `starforge.format` | Format of `message` (`json`, `cef`, `unifi-firewall`, `adguard-querylog`, `klog` ...). Optional. | caller or a format parser (#1388-#1397) |
+| `starforge.format` | Format of `message` (`json`, `cef`, `unifi-firewall`, `adguard-querylog`, `klog`, `python-text` ...). Optional. | caller or a format parser (#1388-#1397) |
 | `event.name` | Event class (old `entry`). | format parser, or caller |
 | `message` | Log text. It is the `_msg` field. It can be absent (for example an envoy row). | source |
 | `timestamp` | Event time. It is the `_time` field. | source or caller |
@@ -241,6 +241,7 @@ For a row with the source `journald` and `CONTAINER_NAME`:
 | `[logger] LEVEL YYYY/MM/DD ` | evcc | the word |
 | `YYYY/MM/DD hh:mm:ss [level] pid#tid: ` | nginx error log | the word |
 | `[L] ` | OpenThread border router | `C` 22, `W` 13, `N` 10, `I` 9, `D` 5 |
+| `LEVEL:logger:` | Python `logging.basicConfig` default (Whisper app) | the word |
 
 ANSI color sequences are removed from a temporary copy before the header is
 read. `message` keeps the original bytes.
@@ -267,6 +268,14 @@ The pod pipeline gives each line one format. It checks in this order:
    RFC 3339 or `YYYY-MM-DD HH:MM:SS` with no zone (kguardian controller). The
    parser does not assign a zone and does not change the event time. `message` and
    `log.record.original` keep the original bytes with the sequences.
+5. Python text. The line starts with `LEVEL:logger:`, the default format of
+   Python `logging.basicConfig` (webtop, wyoming-openai). `LEVEL` is `DEBUG`,
+   `INFO`, `WARNING`, `ERROR` or `CRITICAL` in upper case. `logger` starts with
+   a letter or `_` and has no space. The format is `python-text`. The word
+   gives `log.level`. A line such as `ERROR: text` has no logger, so it gets no
+   format and no severity. The header regex is in two files: `pod-logs`
+   `vector.yaml` (`pod`) and `normalize.vrl` (sections b2 and b6). Keep them
+   the same.
 
 A parser sets `log.level` only if the row has none. Section c then reads the
 first present field of `level`, `severity`, `PRIORITY`, `lvl`, `log.level`.

@@ -122,6 +122,11 @@ transforms:
         # tracing). The shared VRL reads the level from a stripped copy. The
         # message stays as received.
         ."starforge.format" = "ansi-text"
+      } else if !is_json_line && is_string(.message) && match(string!(.message), r'^(DEBUG|INFO|WARNING|ERROR|CRITICAL):[A-Za-z_][A-Za-z0-9_.-]*:') {
+        # A text line with the Python `logging.basicConfig` default header
+        # `LEVEL:logger:` (webtop, wyoming-openai). The shared VRL reads the
+        # level from the header. The message stays as received.
+        ."starforge.format" = "python-text"
       }
       if !exists(.service) {
         .service = .kubernetes.container_name

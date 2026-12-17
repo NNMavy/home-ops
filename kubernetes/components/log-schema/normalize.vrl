@@ -18,7 +18,7 @@
 # Order: a original copy, b identity fields, b1 journal container rows,
 # b2 Docker lines, b3 klog and
 # Connect severity, b4 Kubernetes logfmt severity, b5 ANSI text severity,
-# c severity, c2 header level check, d receipt time and
+# b6 Python text severity, c severity, c2 header level check, d receipt time and
 # parse status, e format parsers.
 
 # --- a. Original copy ---------------------------------------------------------
@@ -97,7 +97,8 @@ if j_container && is_null(."log.iostream") && is_null(.log.iostream) {
 #   - `[hh:mm:ss] LEVEL: ` (bashio, the start scripts of the HAOS apps),
 #   - `[logger] LEVEL YYYY/MM/DD ` (evcc),
 #   - `YYYY/MM/DD hh:mm:ss [level] pid#tid: ` (nginx error log),
-#   - `[L] ` where `L` is C, W, N, I or D (OpenThread border router).
+#   - `[L] ` where `L` is C, W, N, I or D (OpenThread border router),
+#   - `LEVEL:logger:` (Python `logging.basicConfig` default, the Whisper app).
 # Only a level at the header position is read. A level word in the text is not.
 b_fmt = ."starforge.format"
 if is_null(b_fmt) { b_fmt = .starforge.format }
@@ -179,6 +180,10 @@ if b_fmt == "docker" || (j_container && is_null(b_fmt)) {
         }
         if j_err != null {
           j_m, j_err = parse_regex(j_plain, r'^\[(?P<lvl>[CWNID])\] ')
+        }
+        if j_err != null {
+          # Keep this regex the same as the one in section b6.
+          j_m, j_err = parse_regex(j_plain, r'^(?P<lvl>DEBUG|INFO|WARNING|ERROR|CRITICAL):[A-Za-z_][A-Za-z0-9_.-]*:')
         }
         if j_err == null { d_level = j_m.lvl }
       }
@@ -337,6 +342,34 @@ if a_fmt == "ansi-text" {
     }
   }
   if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "ok" }
+}
+
+# --- b6. Python default text header -------------------------------------------
+# The pod pipeline sets the format `python-text` for a text line that starts
+# with `LEVEL:logger:` (webtop, wyoming-openai). This is the default format of
+# Python `logging.basicConfig`: `%(levelname)s:%(name)s:%(message)s`. `LEVEL`
+# is DEBUG, INFO, WARNING, ERROR or CRITICAL, in upper case. `logger` starts
+# with a letter or `_` and has no space.
+# The block reads the level from the start of the line only. A level word in
+# the text is not read. The block sets `log.level` only if the row has no
+# `log.level`. `message` and every other field stay as received. A line with
+# this format and no such header is `malformed` and stays in the row.
+# Precedence of the pod formats: JSON fields, then klog, then logfmt, then
+# ANSI text, then Python text. The pod pipeline gives each line one format only.
+p_fmt = .starforge.format
+if is_null(p_fmt) { p_fmt = ."starforge.format" }
+if p_fmt == "python-text" {
+  # Keep this regex the same as the one in section b2.
+  p_hdr, p_err = parse_regex(string(.message) ?? "", r'^(?P<lvl>DEBUG|INFO|WARNING|ERROR|CRITICAL):[A-Za-z_][A-Za-z0-9_.-]*:')
+  if p_err == null {
+    if is_null(."log.level") && is_null(.log.level) {
+      ."log.level" = p_hdr.lvl
+      hdr_level_set = true
+    }
+    if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "ok" }
+  } else {
+    if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "malformed" }
+  }
 }
 
 # --- c. Severity --------------------------------------------------------------
