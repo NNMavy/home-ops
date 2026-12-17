@@ -6,10 +6,15 @@ sources:
     type: journald
     # The file written by systemd-journal-remote in the puller container.
     journal_directory: /journal
-    # Vector's journalctl (Debian trixie, systemd 257) can't read all boots
-    # (`current_boot_only: false` is rejected for systemd 250-257), so this
-    # stays true: it follows hyperdrive's current boot.
+    # Vector rejects `current_boot_only: false` for the journalctl in its image
+    # (Debian trixie, systemd 257), so this stays true.
     current_boot_only: true
+    # `journalctl --follow` on systemd 250-257 implies `--boot`. With
+    # `--directory`, journalctl reads the newest boot ID in the file one time,
+    # at its start, and then shows only that boot. After a reboot of hyperdrive
+    # it showed no entry of the new boot until Vector restarted. `--merge`
+    # removes the implied `--boot`, so the entries of all boots follow.
+    extra_args: ["--merge"]
   vector_metrics:
     type: internal_metrics
   # Cluster sites behind the tunnel: envoy-external access logs are already in
