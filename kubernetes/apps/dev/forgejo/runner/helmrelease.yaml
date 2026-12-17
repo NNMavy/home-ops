@@ -57,7 +57,7 @@ spec:
               - env:
                   - name: DEBIAN_FRONTEND
                     value: noninteractive
-                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:8857b5b1edba1c281f6ca55cc31db0edfa32eb0290fc44173118843cdfc2da04
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:0974f78f2e7e5207d794a369f3ce5c91e316209ba288228199e1eaff5a520aa9
                 imagePullPolicy: IfNotPresent
                 name: main
                 resources:
@@ -110,7 +110,7 @@ spec:
                     value: "1"
                   - name: DOCKER_CERT_PATH
                     value: /certs/client
-                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:8857b5b1edba1c281f6ca55cc31db0edfa32eb0290fc44173118843cdfc2da04
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:0974f78f2e7e5207d794a369f3ce5c91e316209ba288228199e1eaff5a520aa9
                 imagePullPolicy: IfNotPresent
                 name: main
                 resources:
@@ -146,7 +146,7 @@ spec:
                     valueFrom:
                       fieldRef:
                         fieldPath: status.hostIP
-                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:8857b5b1edba1c281f6ca55cc31db0edfa32eb0290fc44173118843cdfc2da04
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:0974f78f2e7e5207d794a369f3ce5c91e316209ba288228199e1eaff5a520aa9
                 imagePullPolicy: IfNotPresent
                 name: main
                 resources:
@@ -176,7 +176,7 @@ spec:
                     value: "4"
                   - name: DEBIAN_FRONTEND
                     value: noninteractive
-                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:8857b5b1edba1c281f6ca55cc31db0edfa32eb0290fc44173118843cdfc2da04
+                image: ghcr.io/bjw-s-labs/forgejo-runner:ubuntu-26.04@sha256:0974f78f2e7e5207d794a369f3ce5c91e316209ba288228199e1eaff5a520aa9
                 imagePullPolicy: IfNotPresent
                 name: main
                 resources:
