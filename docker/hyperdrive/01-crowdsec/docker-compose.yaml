@@ -13,6 +13,10 @@ services:
       COLLECTIONS: "crowdsecurity/linux crowdsecurity/sshd crowdsecurity/iptables crowdsecurity/caddy crowdsecurity/base-http-scenarios crowdsecurity/http-cve"
       PARSERS: "crowdsecurity/geoip-enrich"
       GID: "1000"
+      # The image default is `db_config.use_wal: false`, which logs a warning at
+      # each community blocklist pull. The database is on a local Docker volume,
+      # so WAL mode is safe.
+      USE_WAL: "true"
     volumes:
       - /var/log:/var/log:ro
       - /run/systemd/journal:/run/systemd/journal:ro
