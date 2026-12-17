@@ -1390,3 +1390,161 @@ tests:
               assert_eq!(.severity_number, 0)
               assert!(!exists(.severity_text))
               assert!(!exists(."log.level"))
+
+  # Python default text header `LEVEL:logger:text` (webtop, wyoming-openai).
+  # Each test has one input, so each assertion applies to that row.
+
+  - name: python text webtop INFO line gets the format and severity 9
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "INFO:ws:Capture 'primary' followed the new layout live (no restart)."  # yamllint disable-line rule:quoted-strings
+          stream: stderr
+          kubernetes:
+            container_name: app
+            pod_name: webtop-76fdc85d56-8qckk
+            pod_namespace: selfhosted
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.format", "python-text")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.message, "INFO:ws:Capture 'primary' followed the new layout live (no restart).")
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(."starforge.parse_status", "ok")
+              assert_eq!(."service.name", "app")
+
+  - name: python text webtop WARNING line gets severity 13
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "WARNING:ws:No display clients connected. Video pipelines remain stopped."  # yamllint disable-line rule:quoted-strings
+          stream: stderr
+          kubernetes:
+            container_name: app
+            pod_name: webtop-76fdc85d56-8qckk
+            pod_namespace: selfhosted
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.format", "python-text")
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "WARNING")
+
+  - name: python text wyoming-openai line with a dotted logger gets severity 9
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "INFO:wyoming_openai.handler:Sent event"  # yamllint disable-line rule:quoted-strings
+          stream: stderr
+          kubernetes:
+            container_name: main
+            pod_name: wyoming-openai-abc
+            pod_namespace: ai
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."starforge.format", "python-text")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+
+  - name: python text level word with no logger gets no format and no severity
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "ERROR: text with no logger"  # yamllint disable-line rule:quoted-strings
+          stream: stderr
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(."starforge.format"))
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: python text header later in the line gets no format and no severity
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "started ERROR:ws:x"  # yamllint disable-line rule:quoted-strings
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(."starforge.format"))
+              assert_eq!(.severity_number, 0)
+
+  - name: python text header inside a JSON message does not change the format
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"level":"info","message":"ERROR:ws:x"}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-1
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(."starforge.format"))
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.message, "ERROR:ws:x")
+
+  - name: metric pod row with a python text line
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: "WARNING:ws:x"  # yamllint disable-line rule:quoted-strings
+          stream: stderr
+          kubernetes:
+            container_name: app
+            pod_name: webtop-abc
+            pod_namespace: selfhosted
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_parse_events_total" && .tags == {"source": "kubernetes", "format": "python-text", "status": "ok"} && .counter.value == 1.0
+      - extract_from: parse_metric
+        conditions:
+          - type: vrl
+            source: |
+              .name == "log_field_coverage_events_total" && .tags == {"source": "kubernetes", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "true"} && .counter.value == 1.0

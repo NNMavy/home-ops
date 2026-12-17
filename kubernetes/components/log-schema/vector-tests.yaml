@@ -2634,3 +2634,308 @@ tests:
               assert_eq!(.severity_text, "3")
               assert_eq!(.severity_number, 17)
               assert!(!exists(."log.iostream"))
+
+  # Python default text header `LEVEL:logger:text` (section b6, and section b2
+  # for a container row from the journal). Each test has one input, so each
+  # assertion applies to that row.
+
+  - name: python-text format INFO header gets severity 9 and the message stays
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "python-text"
+          message: "INFO:ws:Capture 'primary' followed the new layout live (no restart)."
+          kubernetes:
+            pod_node_name: k8s-2
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(."log.level", "INFO")
+              assert_eq!(.message, "INFO:ws:Capture 'primary' followed the new layout live (no restart).")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: python-text format WARNING header gets severity 13
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "python-text"
+          message: "WARNING:ws:No display clients connected. Video pipelines remain stopped."
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "WARNING")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: python-text format ERROR header with a dotted logger gets severity 17
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "python-text"
+          message: "ERROR:wyoming_openai.handler:request failed"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 17)
+              assert_eq!(.severity_text, "ERROR")
+
+  - name: python-text format CRITICAL header gets severity 22
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "python-text"
+          message: "CRITICAL:__main__:stop"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 22)
+              assert_eq!(.severity_text, "CRITICAL")
+
+  - name: python-text format DEBUG header gets severity 5
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "python-text"
+          message: "DEBUG:httpx2:connect"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 5)
+              assert_eq!(.severity_text, "DEBUG")
+
+  - name: python-text format reads the header level and not a level word in the text
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "python-text"
+          message: "INFO:ws:ERROR:x: CRITICAL in the text"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 9)
+              assert_eq!(.severity_text, "INFO")
+
+  - name: python-text format does not replace a level that the row has
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "python-text"
+          level: "debug"
+          message: "ERROR:ws:x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 5)
+              assert_eq!(.severity_text, "debug")
+              assert_eq!(.message, "ERROR:ws:x")
+
+  - name: python-text format does not replace a log.level that the row has
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "python-text"
+          log.level: "warn"
+          message: "ERROR:ws:x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 13)
+              assert_eq!(.severity_text, "warn")
+              assert_eq!(.log.level, "warn")
+              assert!(!exists(."log.level"))
+
+  - name: python-text format with a line that has no such header is malformed and kept
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "python-text"
+          message: "ERROR: text with no logger"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert!(!exists(."log.level"))
+              assert_eq!(.message, "ERROR: text with no logger")
+              assert_eq!(."starforge.parse_status", "malformed")
+
+  - name: python-text header is not read for a row with no format
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "ERROR:ws:x"
+          kubernetes:
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(.severity_text))
+              assert!(!exists(."log.level"))
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: python-text header is not read for other formats
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          starforge.format: "other"
+          message: "ERROR:ws:x"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_number, 0)
+              assert!(!exists(."log.level"))
+
+  - name: journal container Python INFO line on stderr is info, not error
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "INFO:wyoming_faster_whisper.dispatch_handler:Who are you?"
+          host: "haos"
+          source: "journald"
+          service: "app_core_whisper"
+          CONTAINER_NAME: "app_core_whisper"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.severity_number, 9)
+              assert_eq!(."log.iostream", "stderr")
+              assert_eq!(.PRIORITY, "3")
+              assert_eq!(.message, "INFO:wyoming_faster_whisper.dispatch_handler:Who are you?")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: journal container Python line with empty text reads the header level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "INFO:wyoming_faster_whisper.dispatch_handler:"
+          host: "haos"
+          source: "journald"
+          service: "app_core_whisper"
+          CONTAINER_NAME: "app_core_whisper"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "INFO")
+              assert_eq!(.severity_number, 9)
+
+  - name: journal container Python ERROR line is error
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "ERROR:asyncio:Task exception was never retrieved"
+          host: "haos"
+          source: "journald"
+          service: "app_core_whisper"
+          CONTAINER_NAME: "app_core_whisper"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(.severity_number, 17)
+
+  - name: journal container line with a level word and no logger has no severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "ERROR: text with no logger"
+          host: "haos"
+          source: "journald"
+          service: "app_core_whisper"
+          CONTAINER_NAME: "app_core_whisper"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: journal container line with a lower case level word has no severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "error:ws:x"
+          host: "haos"
+          source: "journald"
+          service: "app_core_whisper"
+          CONTAINER_NAME: "app_core_whisper"
+          PRIORITY: "6"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.severity_text))
+              assert_eq!(.severity_number, 0)
+
+  - name: journal row with no CONTAINER_NAME and a Python header keeps PRIORITY as the severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "INFO:ws:x"
+          host: "leia"
+          source: "journald"
+          service: "x"
+          PRIORITY: "3"
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.severity_text, "3")
+              assert_eq!(.severity_number, 17)
+              assert!(!exists(."log.level"))
