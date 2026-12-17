@@ -148,6 +148,28 @@ For each threshold, subtract the used bytes at 23:00 from the threshold in bytes
 At this rate, 14 days of net growth require 51.15 GB before any safety margin. The claim cannot hold that much data.
 These projections assume constant net growth. They do not predict the actual retention period. A full volume can stop writes from all sources.
 
+### Claim size (17 December 2026)
+
+The owner decided to increase the claim from 20Gi to 75Gi (`server.persistentVolume.size` in `app/helmrelease.yaml`). The thresholds above are for the 20Gi claim.
+On 17 December at 09:17 UTC the claim used approximately 5.85 GB. The net growth in the 24 hours before was approximately 2.3 GB/day.
+A 75Gi claim has approximately 78.6 GB of filesystem capacity, if the ext4 overhead ratio stays the same as for 20Gi. Fourteen days of net growth use 51.15 GB (65%) at 3.653 GB/day, or approximately 32 GB (41%) at 2.3 GB/day.
+
+Kubernetes does not permit a change of `volumeClaimTemplates` in a StatefulSet. A change of the size in the HelmRelease is not sufficient. Do these steps for each size change:
+
+1. Set the new size on the claim. The `miroir-slow` StorageClass permits expansion.
+
+   ```sh
+   kubectl -n observability patch pvc server-volume-victoria-logs-server-0 --type merge -p '{"spec":{"resources":{"requests":{"storage":"75Gi"}}}}'
+   ```
+
+2. Delete the StatefulSet object and keep the pod. Helm then creates the StatefulSet again with the new template.
+
+   ```sh
+   kubectl -n observability delete statefulset victoria-logs-server --cascade=orphan
+   ```
+
+3. Merge the change of the HelmRelease. Check that the HelmRelease is `Ready` and that `kubelet_volume_stats_capacity_bytes` shows the new capacity.
+
 ### What the rows are
 
 | Check | Result |
@@ -210,7 +232,7 @@ For a new estimate, use the same complete hours for both data sources. Use at le
 These items need a decision from the owner. This README does not change them.
 
 1. Fix the SELinux label of the DRBD volume of the claim, or the Talos SELinux setup. This can stop the `AVC` loop at the source. Measure the rate again after the change with query 1.
-2. Decide the target for the effective retention. Allow 51.15 GB for 14 days at the measured rate. Add a safety margin. Or accept a shorter retention for all logs. Do this only with an explicit decision.
+2. Done on 17 December 2026: the claim is 75Gi for the 14-day retention (see "Claim size"). Measure the rate again if the sources change.
 3. Set a limit on the disk use of VictoriaLogs (`retentionMaxDiskSpaceUsageBytes`, in the `server` values). The limit makes the server delete old data before the disk is full. Verify the flag name and the behavior in the documentation of the deployed version first. The current release does not set it.
 4. Add an alert for the volume at 80% (`kubelet_volume_stats_used_bytes` divided by `kubelet_volume_stats_capacity_bytes` more than 0.8). At the measured rate, the interval from 80% to full is 1.15 days.
 
