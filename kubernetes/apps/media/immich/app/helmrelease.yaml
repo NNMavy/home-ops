@@ -8,10 +8,17 @@ spec:
   chartRef:
     kind: OCIRepository
     name: immich
+  # Chart 0.13.x has a remote $ref in values.schema.json. Helm refuses remote
+  # schema references since the fix for GHSA-93vf-7wpc-3qjq, thus each install
+  # and upgrade fails.
+  # Remove disableSchemaValidation once a chart release has the schema inline.
+  # https://github.com/immich-app/immich-charts/issues/428
   install:
+    disableSchemaValidation: true
     remediation:
       retries: -1
   upgrade:
+    disableSchemaValidation: true
     cleanupOnFail: true
     remediation:
       strategy: rollback
