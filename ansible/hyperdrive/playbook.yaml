@@ -572,6 +572,25 @@
           ansible.builtin.command:
             cmd: /opt/geo-block/crowdsec-geo-import.sh
 
+    # The qxl display driver logs "[TTM] Buffer eviction failed" every 15 s when
+    # no client reads the provider console, and it can stop a shutdown
+    # (https://bugs.launchpad.net/bugs/2065153). No kernel release has a fix.
+    # The blacklist only takes effect after a reboot, which this play does not do.
+    # Remove this block when a fixed kernel is installed.
+    - name: kernel
+      tags:
+        - kernel
+      block:
+        - name: kernel | Blacklist the qxl display driver
+          ansible.builtin.copy:
+            dest: /etc/modprobe.d/blacklist-qxl.conf
+            owner: root
+            group: root
+            mode: "0644"
+            content: |
+              blacklist qxl
+          notify: Update initramfs
+
     - name: node-exporter
       tags:
         - node-exporter
@@ -660,6 +679,12 @@
     - name: Reload systemd daemon
       ansible.builtin.systemd:
         daemon_reload: true
+
+    # The initramfs holds a copy of /etc/modprobe.d and can load qxl before the
+    # root filesystem is mounted.
+    - name: Update initramfs
+      ansible.builtin.command: update-initramfs -u -k all
+      changed_when: true
 
     - name: Restart ssh.socket
       ansible.builtin.service:
