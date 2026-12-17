@@ -68,37 +68,38 @@
             mode: "0644"
           notify: Restart ssh.socket
 
-    - name: timesyncd
+    - name: chrony
       tags:
-        - timesyncd
+        - chrony
       block:
         # leia is an NTP client only: sync from deflector's chrony (172.16.20.9).
-        # Empty FallbackNTP= disables Ubuntu's public fallback pool.
-        - name: timesyncd | Create drop-in directory
-          ansible.builtin.file:
-            path: /etc/systemd/timesyncd.conf.d
-            state: directory
-            owner: root
-            group: root
-            mode: "0755"
+        # chrony Conflicts/Replaces time-daemon, so apt removes systemd-timesyncd.
+        - name: chrony | Install chrony
+          ansible.builtin.apt:
+            name: chrony
+            state: present
+            update_cache: false
 
-        - name: timesyncd | Configure deflector as NTP server
-          ansible.builtin.copy:
-            dest: /etc/systemd/timesyncd.conf.d/10-deflector.conf
-            content: |
-              [Time]
-              NTP=172.16.20.9
-              FallbackNTP=
+        - name: chrony | Configure chrony
+          ansible.builtin.template:
+            src: chrony.conf.j2
+            dest: /etc/chrony/chrony.conf
             owner: root
             group: root
             mode: "0644"
-          notify: Restart systemd-timesyncd
+          notify: Restart chrony
 
-        - name: timesyncd | Enable and start systemd-timesyncd
+        - name: chrony | Enable and start chrony
           ansible.builtin.service:
-            name: systemd-timesyncd.service
+            name: chrony.service
             enabled: true
             state: started
+
+        # PR #1372 used systemd-timesyncd by mistake. Remove its drop-in if a run created it.
+        - name: chrony | Remove the old timesyncd drop-in
+          ansible.builtin.file:
+            path: /etc/systemd/timesyncd.conf.d/10-deflector.conf
+            state: absent
 
     - name: docker
       tags:
@@ -206,7 +207,7 @@
         name: ssh.socket
         state: restarted
 
-    - name: Restart systemd-timesyncd
+    - name: Restart chrony
       ansible.builtin.service:
-        name: systemd-timesyncd.service
+        name: chrony.service
         state: restarted

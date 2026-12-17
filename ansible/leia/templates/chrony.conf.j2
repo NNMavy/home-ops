@@ -1,0 +1,30 @@
+# Managed by Ansible (ansible/leia/playbook.yaml, tag: chrony). Local edits are overwritten.
+# leia is an NTP client only. It syncs from deflector, the internal NTP server
+# (see ansible/deflector/README.md).
+#
+# This file replaces Ubuntu's packaged /etc/chrony/chrony.conf on purpose. It does not
+# include `sourcedir /etc/chrony/sources.d` (Ubuntu's NTS pools) or
+# `sourcedir /run/chrony-dhcp` (DHCP option 42), so deflector is the only source.
+# There is no public fallback: if deflector is down, leia keeps its own clock until
+# deflector is back.
+server 172.16.20.9 iburst
+
+# No NTP server on leia: no `allow`, so chronyd does not answer NTP clients.
+
+# chronyc command port: localhost only (chronyc as root also uses the unix socket).
+cmdport 323
+bindcmdaddress 127.0.0.1
+bindcmdaddress ::1
+
+# Step the clock if it is off by more than 1 s, but only in the first 3 updates.
+makestep 1 3
+
+# Let the kernel copy system time to the RTC every 11 minutes.
+rtcsync
+
+driftfile /var/lib/chrony/chrony.drift
+
+# Ubuntu defaults kept from the packaged config.
+logdir /var/log/chrony
+maxupdateskew 100.0
+leapseclist /usr/share/zoneinfo/leap-seconds.list
