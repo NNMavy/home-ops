@@ -75,15 +75,19 @@ sync-all-es:
       just k8s sync-es "$ns" "$name"
     done
 
-[doc('Snapshot all VolSync ReplicationSource')]
+[doc('Snapshot single Kopiur SnapshotPolicy')]
 [script]
 snapshot ns name:
-    kubectl -n "{{ ns }}" patch replicationsources "{{ name }}" --type merge -p '{"spec":{"trigger":{"manual":"$(date +%s)"}}}'
+    # Kopiur starts one run for each new spec.trigger.manual value.
+    token="just-$(date +%s)"
+    kubectl -n "{{ ns }}" patch snapshotpolicies.kopiur.home-operations.com "{{ name }}" \
+      --field-manager just-k8s --type merge \
+      -p "{\"spec\":{\"trigger\":{\"manual\":\"${token}\"}}}"
 
-[doc('Snapshot all VolSync ReplicationSources')]
+[doc('Snapshot all Kopiur SnapshotPolicies')]
 [script]
 snapshot-all:
-    kubectl get replicationsources --no-headers -A | while read -r ns name _; do
+    kubectl get snapshotpolicies.kopiur.home-operations.com --no-headers -A | while read -r ns name _; do
       just k8s snapshot "$ns" "$name"
     done
 
