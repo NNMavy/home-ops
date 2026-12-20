@@ -15,6 +15,11 @@ spec:
     session:
       secretName: agentgateway
     extraEnv:
+    - name: DESKTOP_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: agentgateway
+          key: DESKTOP_API_KEY
     - name: HERMES_API_KEY
       valueFrom:
         secretKeyRef:
@@ -99,6 +104,19 @@ spec:
           apiKey:
             mode: strict
             keys:
+            - key: ${DESKTOP_API_KEY}
+              metadata:
+                client: desktop
+              allowedModels:
+              - chatgpt/gpt-6-luna
+              - chatgpt/gpt-6.2-sol
+              - chatgpt/gpt-6.3-astra
+              - claude/fable-5.2
+              - claude/haiku-5.5
+              - claude/opus-5.5
+              - claude/sonnet-5.5
+              - mistral/large-4
+              - mistral/small-4
             - key: ${HERMES_API_KEY}
               metadata:
                 client: hermes
