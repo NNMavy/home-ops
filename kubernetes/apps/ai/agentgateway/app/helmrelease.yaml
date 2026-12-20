@@ -164,18 +164,25 @@ spec:
             apiKey: ${CLIPROXYAPI_API_KEY}
             baseUrl: http://cliproxyapi.ai.svc.cluster.local:8317/v1
             model: gpt-6-luna
+          # The ChatGPT backend rejects `metadata`, which Claude Code sends in each request.
+          finalTransformation:
+            metadata: 'fail("remove")'
         - name: chatgpt/gpt-6.2-sol
           provider: openAI
           params:
             apiKey: ${CLIPROXYAPI_API_KEY}
             baseUrl: http://cliproxyapi.ai.svc.cluster.local:8317/v1
             model: gpt-6.2-sol
+          finalTransformation:
+            metadata: 'fail("remove")'
         - name: chatgpt/gpt-6.3-astra
           provider: openAI
           params:
             apiKey: ${CLIPROXYAPI_API_KEY}
             baseUrl: http://cliproxyapi.ai.svc.cluster.local:8317/v1
             model: gpt-6.3-astra
+          finalTransformation:
+            metadata: 'fail("remove")'
         - name: claude/fable-5.2
           provider: openAI
           params:
