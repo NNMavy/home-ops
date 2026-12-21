@@ -31,12 +31,18 @@ spec:
         jitter: 1h
   moverDefaults:
     cache:
+      # Keep the cache of the delete and maintenance jobs off the system disk.
+      # Without these fields the cache is an emptyDir on the EPHEMERAL
+      # partition, and that disk also holds etcd.
+      capacity: 5Gi
       # Every cache PVC is 5Gi or larger (KOPIUR_CAPACITY default). Kopia's own
       # defaults are 5000 MiB per budget, larger than the whole PVC, so the
       # sweeper never runs and the cache fills the volume. The metadata budget
       # applies twice: kopia caps the index-blobs cache at the same size.
       contentCacheSizeMb: 512
       metadataCacheSizeMb: 1024
+      mode: Ephemeral
+      storageClassName: miroir-slow-local
   identityDefaults:
     hostnameExpr: namespace
     usernameExpr: policyName
