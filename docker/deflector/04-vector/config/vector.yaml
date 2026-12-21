@@ -87,9 +87,9 @@ sinks:
   log_ingest:
     type: vector
     inputs: [journal_fields, docker_fields, adguard_querylog_fields]
-    # Keep the http:// scheme. Without a scheme, Vector 0.63 uses TLS and the
-    # receiver port is plain text.
-    address: http://172.16.50.104:6000
+    # TLS to log-ingest (issue #1378). Use the DNS name, because the
+    # certificate has no IP address.
+    address: https://log-ingest.codewalker.dev:6001
     buffer:
       type: disk
       max_size: 1073741824
