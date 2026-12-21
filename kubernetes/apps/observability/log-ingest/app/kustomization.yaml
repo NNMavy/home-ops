@@ -5,6 +5,7 @@ kind: Kustomization
 components:
   - ../../../../components/log-schema
 resources:
+  - ./certificate.yaml
   - ./ciliumnetworkpolicy.yaml
   - ./ocirepository.yaml
   - ./helmrelease.yaml
