@@ -6,6 +6,7 @@
 #   - 5514/TCP and 5514/UDP syslog (Service port 514), also UniFi CEF
 #   - 6000/TCP Vector agents on the Docker hosts (journald, docker logs and,
 #     on deflector, the AdGuard Home query log)
+#   - 6001/TCP the same Vector agents with TLS (server certificate only)
 # Every row leaves with `host.name`, `starforge.source` and `service.name`.
 # The source transforms only add fields. Nothing is dropped, changed or
 # removed. The sender IP (Service externalTrafficPolicy: Local) maps the known
@@ -75,6 +76,15 @@ sources:
   agents_in:
     type: vector
     address: 0.0.0.0:6000
+  # The same agents over TLS. The certificate is log-ingest-tls (cert-manager).
+  # There is no client certificate.
+  agents_tls_in:
+    type: vector
+    address: 0.0.0.0:6001
+    tls:
+      enabled: true
+      crt_file: /etc/vector/tls/tls.crt
+      key_file: /etc/vector/tls/tls.key
 
 transforms:
   # Talos service log: {msg, talos-level, talos-service, talos-time, ...}.
@@ -301,7 +311,7 @@ transforms:
   # entry that has no severity field. Nothing else changes.
   agents:
     type: remap
-    inputs: [agents_in]
+    inputs: [agents_in, agents_tls_in]
     source: |
       # The original copy is the entry as the agent sent it.
       ."log.record.original" = encode_json(.)

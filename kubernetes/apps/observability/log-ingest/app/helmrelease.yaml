@@ -61,6 +61,12 @@ spec:
         globalMounts:
           - path: /etc/log-schema
             readOnly: true
+      tls:
+        type: secret
+        name: log-ingest-tls
+        globalMounts:
+          - path: /etc/vector/tls
+            readOnly: true
       data:
         type: emptyDir
         globalMounts:
@@ -69,6 +75,7 @@ spec:
       app:
         type: LoadBalancer
         annotations:
+          external-dns.kubernetes.io/hostname: log-ingest.codewalker.dev
           lbipam.cilium.io/ips: 172.16.50.104
         controller: log-ingest
         externalTrafficPolicy: Local
@@ -89,6 +96,9 @@ spec:
             protocol: UDP
           agents:
             port: 6000
+            protocol: TCP
+          agents-tls:
+            port: 6001
             protocol: TCP
       metrics:
         controller: log-ingest
