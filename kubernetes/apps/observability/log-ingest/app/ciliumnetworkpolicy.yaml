@@ -37,8 +37,6 @@ spec:
               protocol: TCP
             - port: "5514"
               protocol: UDP
-            - port: "6000"
-              protocol: TCP
             - port: "6001"
               protocol: TCP
     # Talos logs from the cluster nodes. Cilium gives a cluster node the

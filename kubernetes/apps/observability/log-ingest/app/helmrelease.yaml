@@ -94,9 +94,6 @@ spec:
             port: 514
             targetPort: 5514
             protocol: UDP
-          agents:
-            port: 6000
-            protocol: TCP
           agents-tls:
             port: 6001
             protocol: TCP
