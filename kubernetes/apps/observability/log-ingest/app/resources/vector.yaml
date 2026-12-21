@@ -4,9 +4,9 @@
 #   - 6050/TCP Talos service logs (json_lines)
 #   - 6051/TCP Talos kernel logs (json_lines)
 #   - 5514/TCP and 5514/UDP syslog (Service port 514), also UniFi CEF
-#   - 6000/TCP Vector agents on the Docker hosts (journald, docker logs and,
-#     on deflector, the AdGuard Home query log)
-#   - 6001/TCP the same Vector agents with TLS (server certificate only)
+#   - 6001/TCP Vector agents on the Docker hosts and HAOS (journald, docker
+#     logs and, on deflector, the AdGuard Home query log), with TLS (server
+#     certificate only). There is no plain-text agent port.
 # Every row leaves with `host.name`, `starforge.source` and `service.name`.
 # The source transforms only add fields. Nothing is dropped, changed or
 # removed. The sender IP (Service externalTrafficPolicy: Local) maps the known
@@ -73,10 +73,7 @@ sources:
     host_key: peer_ip
   # Vector agents (leia, deflector, ...). They send `host`, `source` and
   # `service` already.
-  agents_in:
-    type: vector
-    address: 0.0.0.0:6000
-  # The same agents over TLS. The certificate is log-ingest-tls (cert-manager).
+  # The agents use TLS. The certificate is log-ingest-tls (cert-manager).
   # There is no client certificate.
   agents_tls_in:
     type: vector
@@ -311,7 +308,7 @@ transforms:
   # entry that has no severity field. Nothing else changes.
   agents:
     type: remap
-    inputs: [agents_in, agents_tls_in]
+    inputs: [agents_tls_in]
     source: |
       # The original copy is the entry as the agent sent it.
       ."log.record.original" = encode_json(.)
