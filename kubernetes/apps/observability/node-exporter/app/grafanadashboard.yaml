@@ -25,3 +25,34 @@ spec:
     matchLabels:
       dashboards: grafana
   url: https://grafana.com/api/dashboards/1860/revisions/46/download
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanafolder_v1beta1.json
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata:
+  name: dtalesradio
+spec:
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  title: D-Tales Radio
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanadashboard_v1beta1.json
+# Listeners from AzuraCast's own /api/prometheus, which azuracast-metrics.sh
+# (dtalesradio_infra) puts into node_exporter on radio.d-tales.nl:9100.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: dtalesradio
+spec:
+  allowCrossNamespaceImport: true
+  configMapRef:
+    name: dtalesradio-dashboard
+    key: dtalesradio-dashboard.json
+  datasources:
+    - datasourceName: prometheus
+      inputName: DS_PROMETHEUS
+  folderRef: dtalesradio
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana

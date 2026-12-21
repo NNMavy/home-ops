@@ -6,3 +6,11 @@ resources:
   - ./ocirepository.yaml
   - ./helmrelease.yaml
   - ./grafanadashboard.yaml
+configMapGenerator:
+  - name: dtalesradio-dashboard
+    files:
+      - dtalesradio-dashboard.json=./resources/dtalesradio-dashboard.json
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
