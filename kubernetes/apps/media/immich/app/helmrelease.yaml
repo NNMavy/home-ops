@@ -28,8 +28,11 @@ spec:
         containers:
           main:
             env:
-              MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: "nllb-clip-large-siglip__mrl"
-              MACHINE_LEARNING_PRELOAD__CLIP__VISUAL: "nllb-clip-large-siglip__mrl"
+              # Smart Search model. SigLIP2 understands Dutch and English queries without the user language setting.
+              # The server and the machine-learning preload must use the same model name.
+              IMMICH_CONFIG_MACHINE_LEARNING_CLIP_MODEL_NAME: &clipModel "ViT-SO400M-16-SigLIP2-384__webli"
+              MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: *clipModel
+              MACHINE_LEARNING_PRELOAD__CLIP__VISUAL: *clipModel
               MACHINE_LEARNING_WORKER_TIMEOUT: 3600
               MACHINE_LEARNING_PRELOAD__FACIAL_RECOGNITION__RECOGNITION: buffalo_l
               MACHINE_LEARNING_PRELOAD__FACIAL_RECOGNITION__DETECTION: buffalo_l
