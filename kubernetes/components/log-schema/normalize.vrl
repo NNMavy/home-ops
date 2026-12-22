@@ -18,8 +18,8 @@
 # Order: a original copy, b identity fields, b1 journal container rows,
 # b2 Docker lines, b3 klog and
 # Connect severity, b4 Kubernetes logfmt severity, b5 ANSI text severity,
-# b6 Python text severity, c severity, c2 header level check, d receipt time and
-# parse status, e format parsers.
+# b6 Python text severity, b7 CloudNativePG record rows, c severity, c2 header
+# level check, d receipt time and parse status, e format parsers.
 
 # --- a. Original copy ---------------------------------------------------------
 # A caller can set `log.record.original` first (for example the raw line of a
@@ -369,6 +369,48 @@ if p_fmt == "python-text" {
     if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "ok" }
   } else {
     if is_null(."starforge.parse_status") && is_null(.starforge.parse_status) { ."starforge.parse_status" = "malformed" }
+  }
+}
+
+# --- b7. CloudNativePG record rows (#1548) ------------------------------------
+# The CloudNativePG instance manager writes each PostgreSQL and PgBouncer log
+# line as one JSON object with `msg` = `record`. The log text and the level are
+# in the object `record`:
+#   logger `postgres`:          record.message, record.error_severity
+#   logger `pgbouncer-manager`: record.msg,     record.level
+# The outer `level` is the level of the manager, not of the record. It is
+# `info` for each record row.
+# For such a row with no `message` or an empty `message`, this block sets
+# `message` to the record text. The sink reads `message` first, so the record
+# text becomes `_msg`. `msg` and `record` stay as received.
+# If the outer `level` is `info`, the block also sets the severity from the
+# record level. `severity_text` is the record level as received (for example
+# `WARNING` or `LOG`). A record level that is not in the map below gives no
+# severity here, and section c then uses the outer `level`.
+if .msg == "record" && (.logger == "postgres" || .logger == "pgbouncer-manager") && is_object(.record) {
+  r_text = if .logger == "postgres" { .record.message } else { .record.msg }
+  if is_string(r_text) && (is_null(.message) || .message == "") {
+    .message = r_text
+  }
+  r_lvl = if .logger == "postgres" { .record.error_severity } else { .record.level }
+  if is_string(r_lvl) && .level == "info" && !exists(.severity_text) && !exists(.severity_number) {
+    # PostgreSQL `error_severity` and PgBouncer levels. `LOG` is an
+    # information line. PgBouncer `NOISE` is its trace level.
+    r_map = {
+      "DEBUG": 5, "DEBUG1": 5, "DEBUG2": 5, "DEBUG3": 5, "DEBUG4": 5, "DEBUG5": 5,
+      "NOISE": 1,
+      "LOG": 9, "INFO": 9,
+      "NOTICE": 10,
+      "WARNING": 13,
+      "ERROR": 17,
+      "FATAL": 21,
+      "PANIC": 24
+    }
+    r_num = int(get(r_map, [upcase(strip_whitespace(string(r_lvl) ?? ""))]) ?? 0) ?? 0
+    if r_num > 0 {
+      .severity_text = r_lvl
+      .severity_number = r_num
+    }
   }
 }
 

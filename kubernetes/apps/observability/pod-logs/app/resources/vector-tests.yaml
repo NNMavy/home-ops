@@ -50,7 +50,7 @@ tests:
               assert_eq!(orig.stream, "stdout")
               assert_eq!(orig.kubernetes.pod_node_name, "k8s-1")
 
-  - name: envoy access log row (JSON line without a message field)
+  - name: envoy access log row (JSON line without a text key gets a message)
     inputs:
       - insert_at: pod
         type: log
@@ -69,7 +69,7 @@ tests:
         conditions:
           - type: vrl
             source: |
-              assert!(!exists(.message))
+              assert_eq!(.message, "GET app.codewalker.dev 200")
               assert_eq!(."url.domain", "app.codewalker.dev")
               assert!(!exists(.":authority"))
               assert_eq!(."x-forwarded-for", "203.0.113.9")
@@ -1548,3 +1548,135 @@ tests:
           - type: vrl
             source: |
               .name == "log_field_coverage_events_total" && .tags == {"source": "kubernetes", "has_host": "true", "has_service": "true", "has_event_time": "unknown", "has_severity": "true"} && .counter.value == 1.0
+
+  # Access log rows with no text key (#1548). Lines from VictoriaLogs rows of
+  # 2026-12-22, shortened.
+  - name: envoy gateway access row gets a message from the request fields
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{":authority":"hermes.codewalker.dev","bytes_received":0,"bytes_sent":14,"connection_termination_details":null,"duration":3,"method":"GET","protocol":"HTTP/2","response_code":200,"response_code_details":"via_upstream","response_flags":"-","start_time":"2026-12-22T09:51:05.181Z","user-agent":"Mozilla/5.0","x-envoy-origin-path":"/api/desktop-plugins/list?path=%2Fopt","x-request-id":"23f034f2-4395-46e2-9ec1-e68e84f920b0"}'
+          stream: stdout
+          kubernetes:
+            container_name: envoy
+            container_image: mirror.gcr.io/envoyproxy/envoy:v1.40.2
+            pod_name: envoy-internal-7984c79b89-hzkdv
+            pod_namespace: network
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "GET hermes.codewalker.dev/api/desktop-plugins/list?path=%2Fopt 200")
+              assert_eq!(.method, "GET")
+              assert_eq!(.response_code, 200)
+              assert_eq!(."x-envoy-origin-path", "/api/desktop-plugins/list?path=%2Fopt")
+              assert_eq!(."url.domain", "hermes.codewalker.dev")
+              assert!(!exists(.msg))
+
+  - name: envoy access row with null request fields gets dashes
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{":authority":null,"method":null,"response_code":0,"x-envoy-origin-path":null}'
+          stream: stdout
+          kubernetes:
+            container_name: envoy
+            pod_name: envoy-internal-abc
+            pod_namespace: network
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "- - 0")
+
+  - name: echo-server request row gets a message from the request fields
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"path":"/","headers":{"host":"echo-server.codewalker.dev","user-agent":"Gatus/1.0"},"method":"GET","url":"/","body":"","fresh":false,"hostname":"echo-server.codewalker.dev","ip":"10.244.0.130","protocol":"https","os":{"hostname":"echo-server-77c4cb7599-7txr2"}}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            container_image: ghcr.io/mendhak/http-https-echo:44
+            pod_name: echo-server-77c4cb7599-7txr2
+            pod_namespace: network
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "GET echo-server.codewalker.dev/")
+              assert_eq!(.path, "/")
+              assert_eq!(.hostname, "echo-server.codewalker.dev")
+
+  - name: JSON row with a method and a msg key is not changed
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"method":"GET","msg":"request done","response_code":200}'
+          stream: stdout
+          kubernetes:
+            container_name: envoy
+            pod_name: envoy-internal-abc
+            pod_namespace: network
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.message))
+              assert_eq!(.msg, "request done")
+
+  - name: JSON row with a method from another container is not changed
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"method":"GET","path":"/x","hostname":"h"}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            container_image: ghcr.io/example/app:1
+            pod_name: app-abc
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.message))
+
+  - name: cnpg postgres record line gets the record text as message
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"level":"info","ts":"2026-12-22T10:50:29.139179877+01:00","logger":"postgres","msg":"record","logging_pod":"postgres16-1","record":{"log_time":"2026-12-22 10:50:29.139 CET","error_severity":"WARNING","sql_state_code":"01000","message":"you don''t own a lock of type ExclusiveLock","backend_type":"client backend"}}'
+          stream: stderr
+          kubernetes:
+            container_name: postgres
+            container_image: ghcr.io/cloudnative-pg/postgresql:16.6
+            pod_name: postgres16-1
+            pod_namespace: database
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "you don't own a lock of type ExclusiveLock")
+              assert_eq!(.msg, "record")
+              assert_eq!(.record.error_severity, "WARNING")
+              assert_eq!(.severity_text, "WARNING")
+              assert_eq!(.severity_number, 13)

@@ -36,7 +36,7 @@ A dotted name, for example `host.name`, is one flat key in the JSON row.
 | `service.name` | Service, unit, container or app name. | caller sets `service`; shared VRL moves it |
 | `starforge.format` | Format of `message` (`json`, `cef`, `unifi-firewall`, `adguard-querylog`, `klog`, `python-text` ...). Optional. | caller or a format parser (#1388-#1397) |
 | `event.name` | Event class (old `entry`). | format parser, or caller |
-| `message` | Log text. It is the `_msg` field. It can be absent (for example an envoy row). | source |
+| `message` | Log text. It is the `_msg` field. Each known source sets it (#1548). A JSON pod line with no text key and no known access log format has no `message`. | source, or a pipeline step that reads the text from a known field |
 | `timestamp` | Event time. It is the `_time` field. | source or caller |
 | `starforge.receipt_time` | Time when Vector received the entry. | shared VRL (`now()`), unless the caller set it |
 | `starforge.time_source` | Origin of the row time. `receipt`: the row time is the time when Vector received the entry. `event`: a format parser set the row time from the line. Syslog rows only. | caller (`log-ingest`), or format parser |
@@ -363,6 +363,40 @@ in these cases:
 The key `message` is the exception: it is the log text of the line.
 `log.record.original` holds the raw line and the fields that Vector received.
 
+### Access log lines with no text key (#1548)
+
+A JSON line with none of the text keys `message`, `msg`, `log`, `event` and
+`log_message` gives VictoriaLogs no `_msg`. The row then shows the text
+`missing _msg field`. For two known access logs, the `pod` transform sets
+`message` to a short text from the request fields. All request fields stay.
+
+| Container | `message` |
+|---|---|
+| `envoy` (Envoy Gateway proxy, a row with `method` and `response_code`) | `<method> <:authority><x-envoy-origin-path> <response_code>` |
+| image `ghcr.io/mendhak/http-https-echo` | `<method> <hostname><path>` |
+
+An absent or null method, host or code gives `-`. An absent path gives an
+empty text.
+
+### CloudNativePG record rows (#1548)
+
+The CloudNativePG instance manager writes each PostgreSQL and PgBouncer line
+as one JSON object with `msg` = `record`. The text and the level are in the
+object `record`. The outer `level` is the level of the manager, and it is
+`info`. The shared VRL (section b7) reads the record:
+
+| `logger` | `message` | Severity |
+|---|---|---|
+| `postgres` | `record.message` | `record.error_severity` |
+| `pgbouncer-manager` | `record.msg` | `record.level` |
+
+`message` is set only if the row has no `message` or an empty `message`. The
+severity comes from the record only if the outer `level` is `info`. The map is
+`DEBUG`-`DEBUG5` 5, `NOISE` 1, `LOG` and `INFO` 9, `NOTICE` 10, `WARNING` 13,
+`ERROR` 17, `FATAL` 21, `PANIC` 24. A record level that is not in the map
+gives no record severity, and section c uses the outer `level`. `msg`,
+`level` and `record` stay as received.
+
 ## UniFi gateway (#1388)
 
 The UniFi gateway sends three kinds of lines to `log-ingest`. The sender IP
@@ -434,9 +468,46 @@ from the sender IP: the `ips` map in `log-ingest` gives the name of a known
 switch. A sender that is not in the map keeps its IP as `host.name`. Add a
 new switch to the map.
 
+### UniFi device header with a time (#1548)
+
+UniFi access points and some switches send the same device header in a line
+with a time: `<pri>Mmm dd hh:mm:ss name mac,MODEL-version: TAG: text`.
+`parse_syslog` accepts such a line and reads `mac,MODEL-version` as the app
+name. If the app name has this form, `log-ingest` sets
+`starforge.device.mac`, `starforge.device.model` and
+`starforge.device.firmware`. `service.name` is the process name at the start
+of `syslog_msg` (for example `mcad`). With no process name it is `unknown`.
+`syslog_msg` stays as received.
+
+The model can have a hyphen (`USW-Flex`, `UAP-AC-LR`, `USW-24-PoE`), also in
+the parser for a line with no time.
+
+Some switches (USW-Flex, firmware 8.0.8) send the name in quote characters,
+for example `"utilsw01"`. `log-ingest` removes one pair of surrounding quote
+characters before the name goes to `host.name`. `syslog_hostname` keeps the
+value as received.
+
+### Row time
+
 The row time of a syslog row is the receipt time, and
 `starforge.time_source` is `receipt`. The one exception is the TrueNAS nginx
 access log.
+
+## Talos rows (#1548)
+
+Talos sends the kernel log on two paths. Each kernel line is thus stored two
+times. This is a known and accepted state (#1548).
+
+| Path | `starforge.source` | Severity |
+|---|---|---|
+| `machine.logging.destinations`, port 6050, `talos-service=kernel` | `talos` | the level in the header `kern: <level>: [<time>]:` of the text, with `err` as `error` and `warning` as `warn`, the same names as the `talos-kernel` copy. A line with no such header keeps `talos-level`, which is `info`. |
+| `KmsgLogConfig`, port 6051 | `talos-kernel` | `talos-level` |
+
+To count kernel lines, use one source only, for example
+`service.name:=kernel starforge.source:=talos-kernel`.
+
+A Talos `syslogd` row has the text in `content` and an empty `msg`. Then
+`message` is `content`. `msg` and `content` stay.
 
 ## TrueNAS nginx access log (#1390)
 

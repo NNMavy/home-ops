@@ -2939,3 +2939,170 @@ tests:
               assert_eq!(.severity_text, "3")
               assert_eq!(.severity_number, 17)
               assert!(!exists(."log.level"))
+
+  # CloudNativePG record rows (#1548). Inputs are the rows after the pod
+  # transform: the JSON fields of the line are fields of the row.
+  - name: cnpg postgres record row gets the record text and the record severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: info
+          logger: postgres
+          msg: record
+          logging_pod: postgres16-1
+          record:
+            error_severity: WARNING
+            message: "you don't own a lock of type ExclusiveLock"
+            backend_type: client backend
+          kubernetes:
+            pod_node_name: k8s-1
+            container_name: postgres
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "you don't own a lock of type ExclusiveLock")
+              assert_eq!(.msg, "record")
+              assert_eq!(.record.message, "you don't own a lock of type ExclusiveLock")
+              assert_eq!(.level, "info")
+              assert_eq!(.severity_text, "WARNING")
+              assert_eq!(.severity_number, 13)
+
+  - name: cnpg postgres LOG record row gets severity 9
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: info
+          logger: postgres
+          msg: record
+          record:
+            error_severity: LOG
+            message: "checkpoint complete: wrote 527 buffers (3.2%)"
+          kubernetes:
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "checkpoint complete: wrote 527 buffers (3.2%)")
+              assert_eq!(.severity_text, "LOG")
+              assert_eq!(.severity_number, 9)
+
+  - name: cnpg pgbouncer record row gets record.msg as the text
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: info
+          logger: pgbouncer-manager
+          msg: record
+          pipe: stderr
+          record:
+            level: LOG
+            msg: "C-0x5599ec077480: sonarr_main/sonarr@10.244.2.149:51444 login attempt: db=sonarr_main user=sonarr"
+            pid: "20"
+          kubernetes:
+            pod_node_name: k8s-1
+            container_name: pgbouncer
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "C-0x5599ec077480: sonarr_main/sonarr@10.244.2.149:51444 login attempt: db=sonarr_main user=sonarr")
+              assert_eq!(.msg, "record")
+              assert_eq!(.record.msg, "C-0x5599ec077480: sonarr_main/sonarr@10.244.2.149:51444 login attempt: db=sonarr_main user=sonarr")
+              assert_eq!(.severity_text, "LOG")
+              assert_eq!(.severity_number, 9)
+
+  - name: cnpg record row with an outer error level keeps the outer severity
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: error
+          logger: postgres
+          msg: record
+          record:
+            error_severity: LOG
+            message: "some text"
+          kubernetes:
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "some text")
+              assert_eq!(.severity_text, "error")
+              assert_eq!(.severity_number, 17)
+
+  - name: cnpg record row with an unknown record level uses the outer level
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: info
+          logger: postgres
+          msg: record
+          record:
+            error_severity: STRANGE
+            message: "some text"
+          kubernetes:
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "some text")
+              assert_eq!(.severity_text, "info")
+              assert_eq!(.severity_number, 9)
+
+  - name: record row from a different logger is not changed
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          level: info
+          logger: other
+          msg: record
+          record:
+            message: "some text"
+          kubernetes:
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(.message != "some text")
+              assert_eq!(.msg, "record")
+              assert_eq!(.severity_text, "info")
+
+  - name: cnpg record row with a message keeps the message
+    inputs:
+      - insert_at: normalize
+        type: log
+        log_fields:
+          message: "already here"
+          level: info
+          logger: postgres
+          msg: record
+          record:
+            error_severity: ERROR
+            message: "some text"
+          kubernetes:
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "already here")
+              assert_eq!(.severity_text, "ERROR")
+              assert_eq!(.severity_number, 17)
