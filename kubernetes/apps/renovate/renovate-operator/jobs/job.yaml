@@ -9,6 +9,10 @@ spec:
   discoveryFilters:
     - starforge/*
   extraEnv:
+    # Renovate converts DOCKER_GHCR_IO_* into a ghcr.io host rule only when this is true
+    # (the default is false). Without it, all GHCR look-ups are anonymous.
+    - name: RENOVATE_DETECT_HOST_RULES_FROM_ENV
+      value: "true"
     # ghcr.io login (host rule); the password comes from renovate-secret.
     - name: DOCKER_GHCR_IO_USERNAME
       value: renovate
