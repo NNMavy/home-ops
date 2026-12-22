@@ -156,14 +156,46 @@ spec:
           labels:
             host: hyperdrive
             severity: warning
-        - alert: CrowdSecLocalBan
+        # Local decisions stay active for 4h, so the active count is the number of bans in the last 4h.
+        # Baseline 2026-12-11..22: p99 10, max 12. Routine scanner bans do not alert.
+        - alert: CrowdSecLocalBanSpike
           annotations:
-            summary: CrowdSec on Hyperdrive has active local bans ({{ $labels.reason }})
+            summary: CrowdSec on Hyperdrive has an unusual number of local bans
             description: >-
-              {{ $value }} decisions from the local engine with reason {{ $labels.reason }}. List
-              them with `cscli decisions list` in the crowdsec container (origin crowdsec = local scenarios, cscli = manual).
+              {{ $value }} active decisions from local scenarios (baseline p99 10, max 12). Check
+              `cscli alerts list` in the crowdsec container for the scenarios and source IPs.
           expr: |
-            sum by (reason) (cs_active_decisions{host="hyperdrive",origin=~"crowdsec|cscli"}) > 0
+            sum(cs_active_decisions{host="hyperdrive",origin="crowdsec"}) > 25
+          for: 15m
+          labels:
+            host: hyperdrive
+            severity: warning
+        # origin cscli is a manual decision. The geo-block imports have origin cscli-import and do not match.
+        - alert: CrowdSecManualDecision
+          annotations:
+            summary: CrowdSec on Hyperdrive has a manual decision ({{ $labels.reason }})
+            description: >-
+              {{ $value }} decisions added with cscli, reason {{ $labels.reason }}. List them with
+              `cscli decisions list --origin cscli` in the crowdsec container.
+          expr: |
+            sum by (reason) (cs_active_decisions{host="hyperdrive",origin="cscli"}) > 0
+          for: 0m
+          labels:
+            host: hyperdrive
+            severity: info
+        # A scenario with no local decision in the previous 7 days. The 4h offset excludes the current
+        # decisions, so the alert resolves when the 7d window contains the reason (about 4h).
+        # max_over_time reads the stored samples, also of a reason whose series stopped when its decisions expired.
+        - alert: CrowdSecNewScenario
+          annotations:
+            summary: CrowdSec on Hyperdrive banned for a new scenario ({{ $labels.reason }})
+            description: >-
+              {{ $value }} active decisions with reason {{ $labels.reason }}. This scenario had no
+              local decision in the previous 7 days. Check `cscli alerts list -s {{ $labels.reason }}`.
+          expr: |
+            (sum by (reason) (cs_active_decisions{host="hyperdrive",origin="crowdsec"}) > 0)
+            unless on (reason)
+            (sum by (reason) (max_over_time(cs_active_decisions{host="hyperdrive",origin="crowdsec"}[7d] offset 4h)) > 0)
           for: 0m
           labels:
             host: hyperdrive
