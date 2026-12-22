@@ -185,6 +185,7 @@ spec:
             severity: info
         # A scenario with no local decision in the previous 7 days. The 4h offset excludes the current
         # decisions, so the alert resolves when the 7d window contains the reason (about 4h).
+        # max_over_time reads the stored samples, also of a reason whose series stopped when its decisions expired.
         - alert: CrowdSecNewScenario
           annotations:
             summary: CrowdSec on Hyperdrive banned for a new scenario ({{ $labels.reason }})
