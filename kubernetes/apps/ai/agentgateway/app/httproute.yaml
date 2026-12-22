@@ -5,10 +5,10 @@ kind: HTTPRoute
 metadata:
   name: agentgateway
   annotations:
-    # Every LLM path requires an API key, so an unauthenticated probe gets 401.
+    # The readiness path needs no API key. It gives no error row in the agentgateway log.
     gatus.home-operations.com/endpoint: |-
-      conditions: ["[STATUS] == 401"]
-      path: /v1/models
+      conditions: ["[STATUS] == 200"]
+      path: /healthz/ready
 spec:
   hostnames:
     - agentgateway.codewalker.dev
@@ -16,6 +16,14 @@ spec:
     - name: envoy-internal
       namespace: network
   rules:
+    # Ready state only, from the readiness port. No API key is needed.
+    - backendRefs:
+        - name: agentgateway
+          port: 15021
+      matches:
+        - path:
+            type: Exact
+            value: /healthz/ready
     # Only the LLM listener is exposed; the MCP listener (8081) stays in-cluster.
     - backendRefs:
         - name: agentgateway
