@@ -8,8 +8,30 @@
     "local>starforge/home-ops//.renovate/groups.json5",
     "local>starforge/home-ops//.renovate/autoMerge.json5",
   ],
+  customManagers: [
+    {
+      // The GHCR tag lists of these images have thousands of pr-*/commit-* tags. Renovate reads
+      // them in pages, GHCR answers with HTTP 429, and the failed look-up makes Renovate close
+      // the open Immich PR as "autoclosed". The GitHub releases list is small.
+      // currentValue is only the vX.Y.Z part, so a variant suffix such as "-openvino" stays.
+      description: "Immich images: look up versions in GitHub releases, not in the GHCR tag list",
+      customType: "regex",
+      managerFilePatterns: ["/(^|/)kubernetes/apps/media/immich/app/helmrelease\\.yaml$/"],
+      matchStrings: [
+        "repository: (?<depName>ghcr\\.io/immich-app/immich-(?:server|machine-learning))\\n\\s+tag: \"?(?<currentValue>v\\d+\\.\\d+\\.\\d+)",
+      ],
+      datasourceTemplate: "github-releases",
+      packageNameTemplate: "immich-app/immich",
+    },
+  ],
   // Small tweaks
   packageRules: [
+    {
+      description: "Immich images: the custom manager above does the look-up, so do not read the GHCR tag list (flux and helm-values managers)",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/immich-app/immich-server", "ghcr.io/immich-app/immich-machine-learning"],
+      enabled: false,
+    },
     {
       // Keep the source name for Helmfile's post-update check; look up tags on Docker Hub.
       description: "Preserve the mirror name for the Envoy Gateway Helmfile chart",
