@@ -88,7 +88,7 @@ spec:
             main:
               image:
                 repository: ghcr.io/immich-app/immich-server
-                tag: "v4.0.0"
+                tag: "v4.0.1"
               resources:
                 claims:
                   - name: gpu
@@ -137,7 +137,7 @@ spec:
                 privileged: true
               image:
                 repository: ghcr.io/immich-app/immich-machine-learning
-                tag: "v4.0.0-openvino"
+                tag: "v4.0.1-openvino"
               resources:
                 claims:
                   - name: gpu
