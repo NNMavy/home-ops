@@ -112,25 +112,30 @@ transforms:
       # known access logs, `message` is a short text from the request fields:
       #   envoy (Envoy Gateway proxy): `<method> <:authority><x-envoy-origin-path> <response_code>`
       #   echo-server:                 `<method> <hostname><path>`
-      # An absent or null host, method or code gives `-`. An absent path gives
-      # an empty text. All request fields stay. A row with a text key
-      # (message, msg, log, event, log_message) is not changed.
+      # The text has only the values that are in the row. An absent or null
+      # value is not in the text, and no placeholder takes its position. The
+      # request target is the host and the path together. All request fields
+      # stay. A row with a text key (message, msg, log, event, log_message)
+      # is not changed.
       if is_json_line && !exists(.message) && !exists(.msg) && !exists(.log) && !exists(.event) && !exists(.log_message) && exists(.method) {
         a_cn = string(.kubernetes.container_name) ?? ""
         a_img = string(.kubernetes.container_image) ?? ""
-        a_method = if is_null(.method) { "-" } else { to_string(.method) ?? "-" }
+        a_method = if is_null(.method) { "" } else { to_string(.method) ?? "" }
+        a_parts = []
         if a_cn == "envoy" && exists(.response_code) {
           a_v = get(., [":authority"]) ?? null
-          a_host = if is_null(a_v) { "-" } else { to_string(a_v) ?? "-" }
+          a_host = if is_null(a_v) { "" } else { to_string(a_v) ?? "" }
           a_v = get(., ["x-envoy-origin-path"]) ?? null
           a_path = if is_null(a_v) { "" } else { to_string(a_v) ?? "" }
-          a_code = if is_null(.response_code) { "-" } else { to_string(.response_code) ?? "-" }
-          .message = a_method + " " + a_host + a_path + " " + a_code
+          a_code = if is_null(.response_code) { "" } else { to_string(.response_code) ?? "" }
+          a_parts = [a_method, a_host + a_path, a_code]
         } else if starts_with(a_img, "ghcr.io/mendhak/http-https-echo:") {
-          a_host = if is_null(.hostname) { "-" } else { to_string(.hostname) ?? "-" }
+          a_host = if is_null(.hostname) { "" } else { to_string(.hostname) ?? "" }
           a_path = if is_null(.path) { "" } else { to_string(.path) ?? "" }
-          .message = a_method + " " + a_host + a_path
+          a_parts = [a_method, a_host + a_path]
         }
+        a_text = join(filter(a_parts) -> |_i, v| { v != "" }, " ") ?? ""
+        if a_text != "" { .message = a_text }
       }
 
       # A klog line (Kubernetes components and their sidecars) has the header

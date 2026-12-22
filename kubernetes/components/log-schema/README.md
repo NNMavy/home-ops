@@ -375,8 +375,9 @@ A JSON line with none of the text keys `message`, `msg`, `log`, `event` and
 | `envoy` (Envoy Gateway proxy, a row with `method` and `response_code`) | `<method> <:authority><x-envoy-origin-path> <response_code>` |
 | image `ghcr.io/mendhak/http-https-echo` | `<method> <hostname><path>` |
 
-An absent or null method, host or code gives `-`. An absent path gives an
-empty text.
+The text has only the values that are in the row. An absent or null value is
+not in the text, and no placeholder takes its position. A row with no value
+gets no `message`.
 
 ### CloudNativePG record rows (#1548)
 

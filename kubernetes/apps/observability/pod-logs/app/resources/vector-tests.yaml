@@ -1576,12 +1576,12 @@ tests:
               assert_eq!(."url.domain", "hermes.codewalker.dev")
               assert!(!exists(.msg))
 
-  - name: envoy access row with null request fields gets dashes
+  - name: envoy access row with null host and path has no request target
     inputs:
       - insert_at: pod
         type: log
         log_fields:
-          message: '{":authority":null,"method":null,"response_code":0,"x-envoy-origin-path":null}'
+          message: '{":authority":null,"method":"GET","response_code":0,"x-envoy-origin-path":null}'
           stream: stdout
           kubernetes:
             container_name: envoy
@@ -1593,7 +1593,45 @@ tests:
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.message, "- - 0")
+              assert_eq!(.message, "GET 0")
+
+  - name: envoy access row with a path and no host has the path as the target
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"method":"POST","response_code":503,"x-envoy-origin-path":"/x"}'
+          stream: stdout
+          kubernetes:
+            container_name: envoy
+            pod_name: envoy-internal-abc
+            pod_namespace: network
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "POST /x 503")
+
+  - name: envoy access row with only null values gets no message
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{":authority":null,"method":null,"response_code":null,"x-envoy-origin-path":null}'
+          stream: stdout
+          kubernetes:
+            container_name: envoy
+            pod_name: envoy-internal-abc
+            pod_namespace: network
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.message))
 
   - name: echo-server request row gets a message from the request fields
     inputs:
