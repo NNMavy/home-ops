@@ -2054,3 +2054,173 @@ tests:
           - type: vrl
             source: |
               !exists(.m_one) && !exists(.m_source) && !exists(.m_format) && !exists(.m_status) && ."starforge.parse_status" == "ok"
+
+  # Field faults of the log review (#1548). Lines from VictoriaLogs rows of
+  # 2026-12-22.
+  - name: talos syslogd row with an empty msg gets content as the text
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.13
+          message: '{"content":"Monitoring thin pool vg--miroir--fast-thinpool-tpool.","facility":3,"hostname":"localhost","msg":"","priority":30,"severity":6,"tag":"dmeventd","talos-level":"info","talos-service":"syslogd","talos-time":"2026-12-22T09:48:03.430093479Z","timestamp":"2026-12-22T10:48:03Z"}'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "Monitoring thin pool vg--miroir--fast-thinpool-tpool.")
+              assert_eq!(.msg, "")
+              assert_eq!(.content, "Monitoring thin pool vg--miroir--fast-thinpool-tpool.")
+              assert_eq!(."service.name", "syslogd")
+
+  - name: talos kernel row on the service path gets the header level err as error
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.12
+          message: '{"msg":"kern:     err: [2026-12-22T09:50:54.311807132Z]: audit: rate limit exceeded","talos-level":"info","talos-service":"kernel","talos-time":"2026-12-22T09:51:05.646571187Z"}'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "kern:     err: [2026-12-22T09:50:54.311807132Z]: audit: rate limit exceeded")
+              assert_eq!(.level, "error")
+              assert_eq!(."talos-level", "info")
+              assert_eq!(.severity_text, "error")
+              assert_eq!(.severity_number, 17)
+              assert_eq!(."starforge.source", "talos")
+
+  - name: talos kernel row on the service path gets the header level warning as warn
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.12
+          message: '{"msg":"kern: warning: [2026-12-22T09:50:54.311791996Z]: audit: audit_lost=57771721","talos-level":"info","talos-service":"kernel","talos-time":"2026-12-22T09:51:05.646539582Z"}'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "warn")
+              assert_eq!(.severity_text, "warn")
+              assert_eq!(.severity_number, 13)
+
+  - name: talos kernel row with no header keeps talos-level
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.12
+          message: '{"msg":"some kernel text err: [x]","talos-level":"info","talos-service":"kernel","talos-time":"2026-12-22T09:51:05Z"}'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "info")
+              assert_eq!(.severity_number, 9)
+
+  - name: talos service row with a kernel like header keeps talos-level
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.12
+          message: '{"msg":"kern: err: [2026-12-22T09:50:54Z]: text","talos-level":"info","talos-service":"machined","talos-time":"2026-12-22T09:51:05Z"}'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "info")
+
+  - name: unifi access point header as app name gives device fields and the process
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.40.102
+          message: '<30>Dec 22 10:51:20 FirstfloorAP f09fc23ce33a,UAP-AC-LR-6.8.2+15592: mcad: mcad[3227]: wireless_agg_stats.log_sta_anomalies(): bssid=fa:9f:c2:3d:e3:3a anomalies=tcp_latency'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "FirstfloorAP")
+              assert_eq!(."service.name", "mcad")
+              assert_eq!(."starforge.device.mac", "f09fc23ce33a")
+              assert_eq!(."starforge.device.model", "UAP-AC-LR")
+              assert_eq!(."starforge.device.firmware", "6.8.2+15592")
+              assert_eq!(.syslog_msg, "mcad: mcad[3227]: wireless_agg_stats.log_sta_anomalies(): bssid=fa:9f:c2:3d:e3:3a anomalies=tcp_latency")
+              assert_eq!(.severity_number, 9)
+
+  - name: unifi switch name in quotes gives host.name with no quotes
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.18
+          message: '<27>Dec 22 00:30:01 "utilsw01" f492bfab0159,USW-Flex-8.0.8+17876: mcad: mcad[1642]: ace_reporter.reporter_fail(): Server Busy (http://172.16.1.254:8080/inform)'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "utilsw01")
+              assert_eq!(.syslog_hostname, "\"utilsw01\"")
+              assert_eq!(."service.name", "mcad")
+              assert_eq!(."starforge.device.model", "USW-Flex")
+              assert_eq!(."starforge.device.firmware", "8.0.8+17876")
+              assert_eq!(.severity_number, 17)
+
+  - name: unifi header as app name with no process name gives service unknown
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.19
+          message: '<30>Dec 22 10:51:20 nnhsw01 aabbccddeeff,USW-24-PoE-7.1.26+15869: some text with no tag'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "nnhsw01")
+              assert_eq!(."service.name", "unknown")
+              assert_eq!(."starforge.device.model", "USW-24-PoE")
+
+  - name: unifi line with no time and a hyphen in the model uses the fallback
+    inputs:
+      - insert_at: syslog
+        type: log
+        log_fields:
+          peer_ip: 172.16.1.11
+          message: '<30>ntpsw01 aabbccddeeff,USW-Flex-Mini-2.1.6+999: utermd: some text'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(."host.name", "ntpsw01")
+              assert_eq!(."service.name", "utermd")
+              assert_eq!(."starforge.device.model", "USW-Flex-Mini")
+              assert_eq!(."starforge.parse_status", "ok")
+
+  - name: talos kernel row with the header level notice keeps notice
+    inputs:
+      - insert_at: talos
+        type: log
+        log_fields:
+          peer_ip: 172.16.50.12
+          message: '{"msg":"kern:  notice: [2026-12-22T09:50:54Z]: text","talos-level":"info","talos-service":"kernel","talos-time":"2026-12-22T09:51:05Z"}'
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.level, "notice")
+              assert_eq!(.severity_number, 10)

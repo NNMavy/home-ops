@@ -111,6 +111,23 @@ transforms:
       .service = if exists(."talos-service") { to_string(."talos-service") ?? "unknown" } else { "unknown" }
       .level = if exists(."talos-level") { to_string(."talos-level") ?? "info" } else { "info" }
       .message = if exists(.msg) { to_string(.msg) ?? raw } else { raw }
+      # A `syslogd` row has the text in `content` and an empty `msg` (#1548).
+      # Then `content` is the text. `msg` and `content` stay.
+      if .message == "" && is_string(.content) {
+        .message = .content
+      }
+      # The kernel log on this path has `talos-level` `info` for each line.
+      # The real level is in the header `<facility>: <level>: [<time>]:` of
+      # the text (#1548). For a `kernel` row with this header, `level` is the
+      # header level. `talos-level` stays. The `talos-kernel` path sends the
+      # same lines as `error` and `warn`, so `err` and `warning` get these
+      # names. Then the two copies have the same `severity_text`.
+      if .service == "kernel" {
+        k_m, k_err = parse_regex(string(.message) ?? "", r'^[a-z0-9]+: *(?P<lvl>emerg|alert|crit|err|warning|notice|info|debug): \[')
+        if k_err == null {
+          .level = if k_m.lvl == "err" { "error" } else if k_m.lvl == "warning" { "warn" } else { k_m.lvl }
+        }
+      }
       # `starforge.time_source` tells if the row time is the event time (#1395).
       ."starforge.time_source" = "receipt"
       ts, err = parse_timestamp(."talos-time", "%+")
@@ -178,9 +195,15 @@ transforms:
       if err == null {
         readable = true
         sh = string(parsed.hostname) ?? ""
+        # Some UniFi switches (USW-Flex firmware 8.0.8) send the name in
+        # quote characters (#1548). Remove one pair of surrounding quotes
+        # before the name goes to `host`. `syslog_hostname` keeps the value
+        # as received.
+        sh_m, sh_err = parse_regex(sh, r'^"(?P<n>[^"]+)"$')
+        host_sh = if sh_err == null { string(sh_m.n) ?? sh } else { sh }
         if sh != "" {
           # Keep an IP address whole. Cut a DNS name to the first label.
-          host = if match(sh, r'^\d+\.\d+\.\d+\.\d+$') { sh } else { split(sh, ".", limit: 2)[0] }
+          host = if match(host_sh, r'^\d+\.\d+\.\d+\.\d+$') { host_sh } else { split(host_sh, ".", limit: 2)[0] }
           .syslog_hostname = sh
         }
         if parsed.appname != null { .service = to_string(parsed.appname) }
@@ -188,6 +211,23 @@ transforms:
         if parsed.facility != null { .syslog_facility = to_string(parsed.facility) }
         if parsed.procid != null { .syslog_procid = to_string(parsed.procid) }
         if parsed.message != null { .syslog_msg = to_string(parsed.message) }
+
+        # UniFi device header as the app name (#1548). An access point or a
+        # switch with a time in the line sends `name mac,MODEL-version: TAG:
+        # text`. parse_syslog reads `mac,MODEL-version` as the app name. That
+        # is the device identity, not a service. For such a line the device
+        # fields are set, and `service` is the process name at the start of
+        # `syslog_msg` (`mcad`, `utermd`). With no process name, `service`
+        # is `unknown`. `syslog_msg` stays as received.
+        # Keep the model and firmware patterns the same as in the fallback.
+        dh, dherr = parse_regex(string(parsed.appname) ?? "", r'^(?P<mac>[0-9A-Fa-f]{12}),(?P<model>[A-Za-z0-9_-]{1,32})-(?P<fw>\d[0-9.+]{0,31})$')
+        if dherr == null {
+          ."starforge.device.mac" = dh.mac
+          ."starforge.device.model" = dh.model
+          ."starforge.device.firmware" = dh.fw
+          dp, dperr = parse_regex(string(.syslog_msg) ?? "", r'^(?P<p>[A-Za-z0-9_-]{1,32})(?:\[\d+\])?: ')
+          .service = if dperr == null { dp.p } else { "unknown" }
+        }
         # The time in the syslog header (the envelope time). For a line with
         # no year or no time zone, parse_syslog adds the current year and UTC.
         if parsed.timestamp != null { .syslog_timestamp = parsed.timestamp }
@@ -230,7 +270,8 @@ transforms:
         # Step 2: the UniFi device header, only at the start of the line. The
         # name is the value that the sender gives. It is not proof of the
         # device identity, so it goes to `syslog_hostname` only, not to `host`.
-        dm, derr = parse_regex(raw, r'^(?s)(?:<\d{1,3}>)?(?P<name>[^\s:\[\]]{1,63}) (?P<mac>[0-9A-Fa-f]{12}),(?P<model>[A-Za-z0-9_]{1,32})-(?P<fw>\d[0-9.+]{0,31}): (?:(?P<tag>[A-Za-z0-9_-]{1,32}): )?(?P<msg>.*)$')
+        # The model can have a hyphen (USW-Flex, UAP-AC-LR) (#1548).
+        dm, derr = parse_regex(raw, r'^(?s)(?:<\d{1,3}>)?(?P<name>[^\s:\[\]]{1,63}) (?P<mac>[0-9A-Fa-f]{12}),(?P<model>[A-Za-z0-9_-]{1,32})-(?P<fw>\d[0-9.+]{0,31}): (?:(?P<tag>[A-Za-z0-9_-]{1,32}): )?(?P<msg>.*)$')
         if derr == null {
           readable = true
           .syslog_hostname = dm.name
