@@ -22,6 +22,17 @@ spec:
           serverNames:
             - git.codewalker.dev
             - registry.codewalker.dev
+    - # ESPHome Device Builder dashboard MCP on haos (outside the cluster).
+      # The esphome-config Quick checks read the dashboard ESPHome version.
+      # The "internet" group excludes RFC1918, so this host needs its own rule.
+      toCIDR:
+        - 172.16.20.10/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+          serverNames:
+            - esphome.codewalker.dev
     - # Forgejo runner cache & proxy
       toEndpoints:
         - matchLabels:
