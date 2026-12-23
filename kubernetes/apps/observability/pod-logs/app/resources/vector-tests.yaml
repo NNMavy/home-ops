@@ -1655,6 +1655,69 @@ tests:
               assert_eq!(.path, "/")
               assert_eq!(.hostname, "echo-server.codewalker.dev")
 
+  - name: Rust tracing row gets a message from fields.message
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"timestamp":"2026-12-23T11:12:41.630475Z","level":"INFO","fields":{"message":"EdgeCred refreshed","kid":1},"target":"towonel_agent::stateless"}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            container_image: codeberg.org/towonel/towonel-agent:1.16.0
+            pod_name: towonel-agent-84b8b7b45d-qwk8c
+            pod_namespace: network
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "EdgeCred refreshed")
+              assert_eq!(.fields.message, "EdgeCred refreshed")
+              assert_eq!(.fields.kid, 1)
+              assert_eq!(.severity_text, "INFO")
+
+  - name: Rust tracing row with an empty fields.message gets no message
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"level":"INFO","fields":{"message":"","kid":1},"target":"t"}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: towonel-agent-abc
+            pod_namespace: network
+            pod_node_name: k8s-0
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.message))
+              assert_eq!(.fields.message, "")
+
+  - name: JSON row with a msg key and fields.message keeps msg
+    inputs:
+      - insert_at: pod
+        type: log
+        log_fields:
+          message: '{"msg":"top text","fields":{"message":"inner text"}}'
+          stream: stdout
+          kubernetes:
+            container_name: app
+            pod_name: app-abc
+            pod_namespace: default
+            pod_node_name: k8s-1
+    outputs:
+      - extract_from: normalize
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.message))
+              assert_eq!(.msg, "top text")
+
   - name: JSON row with a method and a msg key is not changed
     inputs:
       - insert_at: pod
