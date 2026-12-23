@@ -138,6 +138,15 @@ transforms:
         if a_text != "" { .message = a_text }
       }
 
+      # A Rust `tracing` JSON line (towonel-agent) has the text in
+      # `fields.message` and no text key at the top level (#1548). For such a
+      # row, `message` is a copy of `fields.message`. `fields` stays. An empty
+      # or absent `fields.message` gives no `message`.
+      if is_json_line && !exists(.message) && !exists(.msg) && !exists(.log) && !exists(.event) && !exists(.log_message) && is_string(.fields.message) {
+        f_text = string!(.fields.message)
+        if f_text != "" { .message = f_text }
+      }
+
       # A klog line (Kubernetes components and their sidecars) has the header
       # `Lmmdd hh:mm:ss.uuuuuu threadid file:line] `. Mark it for the shared
       # VRL, which parses it. The shared VRL runs for this format only.

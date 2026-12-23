@@ -379,6 +379,14 @@ The text has only the values that are in the row. An absent or null value is
 not in the text, and no placeholder takes its position. A row with no value
 gets no `message`.
 
+A Rust `tracing` JSON line (for example `towonel-agent`) has the text in
+`fields.message` and none of the text keys. For such a line, the `pod`
+transform sets `message` to a copy of `fields.message`. An empty
+`fields.message` gives no `message`.
+
+A pod line or journald entry with an empty text (`message` = `""`) also shows
+`missing _msg field`. That is correct, because the source wrote no text.
+
 ### CloudNativePG record rows (#1548)
 
 The CloudNativePG instance manager writes each PostgreSQL and PgBouncer line
