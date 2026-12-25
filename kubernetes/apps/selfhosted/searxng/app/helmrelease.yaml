@@ -73,7 +73,7 @@ spec:
           main:
             image:
               repository: ghcr.io/searxng/searxng
-              tag: 2026.12.23-bb5d8579f
+              tag: 2026.12.25-06c57d66c
             env:
               SEARXNG_BASE_URL: https://search.codewalker.dev
               SEARXNG_URL: https://search.codewalker.dev
