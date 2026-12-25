@@ -63,3 +63,26 @@ services:
       - /:/host/root:ro
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
+
+  smartctl-exporter:
+    container_name: smartctl-exporter
+    image: quay.io/prometheuscommunity/smartctl-exporter:v0.15.0
+    ports:
+      - 9633:9633
+    # smartctl needs raw access to the SATA and NVMe devices of the host.
+    privileged: true
+    restart: unless-stopped
+    user: root
+    healthcheck:
+      interval: 30s
+      retries: 3
+      start_period: 15s
+      test:
+        - CMD
+        - wget
+        - '--no-verbose'
+        - '--tries=1'
+        # Read the full body: --spider closes early and the exporter logs a broken pipe (#1385).
+        - '--output-document=/dev/null'
+        - http://localhost:9633/metrics
+      timeout: 5s
