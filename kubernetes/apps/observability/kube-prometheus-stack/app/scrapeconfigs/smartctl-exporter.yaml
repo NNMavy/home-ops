@@ -7,7 +7,9 @@ metadata:
 spec:
   staticConfigs:
     - targets:
+        - deflector.codewalker.dev:9633
         - holocron.codewalker.dev:9633
+        - leia.codewalker.dev:9633
   metricsPath: /metrics
   relabelings:
     - action: replace
