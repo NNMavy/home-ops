@@ -33,6 +33,8 @@ services:
     ports:
       - 80:80
       - 443:443
+    # Without a policy, a Docker daemon restart leaves Traefik stopped.
+    restart: unless-stopped
     volumes:
       - acme:/certs
       - /var/run/docker.sock:/var/run/docker.sock:ro
