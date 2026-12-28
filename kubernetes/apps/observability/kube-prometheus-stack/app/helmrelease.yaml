@@ -156,7 +156,7 @@ spec:
             spec:
               resources:
                 requests:
-                  storage: 55Gi
+                  storage: 100Gi
               storageClassName: miroir-slow
 
       route:
