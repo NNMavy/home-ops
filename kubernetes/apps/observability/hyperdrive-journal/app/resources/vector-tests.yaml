@@ -768,3 +768,35 @@ tests:
             source: |
               assert!(!exists(.level))
               assert_eq!(.severity_number, 0)
+
+  - name: internal metric with a uri tag is dropped
+    no_outputs_from: [vector_metrics_filtered]
+    inputs:
+      - insert_at: vector_metrics_filtered
+        type: metric
+        metric:
+          name: component_received_events_total
+          kind: absolute
+          counter:
+            value: 3
+          tags:
+            component_id: envoy_external
+            uri: 'http://victoria-logs-server.observability.svc.cluster.local:9428/select/logsql/query?query=_time%3A%5B2026-12-24T03%3A53%3A00Z'
+
+  - name: internal metric without a uri tag is kept
+    inputs:
+      - insert_at: vector_metrics_filtered
+        type: metric
+        metric:
+          name: component_received_events_total
+          kind: absolute
+          counter:
+            value: 3
+          tags:
+            component_id: journal
+    outputs:
+      - extract_from: vector_metrics_filtered
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.tags.component_id, "journal")

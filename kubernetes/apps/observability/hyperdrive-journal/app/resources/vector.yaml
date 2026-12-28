@@ -327,6 +327,17 @@ transforms:
       .m_has_event_time = if ts_src == "event" { "true" } else if ts_src == "receipt" { "false" } else { "unknown" }
       .m_has_severity = to_string((int(.severity_number) ?? 0) > 0)
 
+  # The http_client source puts the full request URI in the `uri` tag of its
+  # internal metrics. The query of `envoy_external` holds its time window, so
+  # each scrape makes new series. The exporter never expires a series
+  # (flush_period_secs: 0) and exports the time of the last update. Thus old
+  # series stay with old timestamps, and Prometheus must write blocks for each
+  # past day. Remove these series; no dashboard or rule uses them.
+  vector_metrics_filtered:
+    type: filter
+    inputs: [vector_metrics]
+    condition: "!exists(.tags.uri)"
+
   parse_metric:
     type: log_to_metric
     inputs: [metric_fields]
@@ -385,7 +396,7 @@ sinks:
       timeout_secs: 5
   prometheus:
     type: prometheus_exporter
-    inputs: [inbound_metric, parse_metric, vector_metrics]
+    inputs: [inbound_metric, parse_metric, vector_metrics_filtered]
     address: 0.0.0.0:9598
     # Never expire series: a counter idle for a minute must not vanish, or
     # increase() would lose it.
