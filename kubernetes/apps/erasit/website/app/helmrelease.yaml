@@ -29,7 +29,7 @@ spec:
           web:
             image:
               repository: ghcr.io/fluff2908/erasitwebsite
-              tag: 1.0.0@sha256:c20c313a00a61b742a00a7f9f06bab2332844f08caf8927eb0df87204ccbc201
+              tag: 1.0.1@sha256:ccfad5ad643f6e14fd311350f78096cacd095109ac64019d74d0444ee541baf5
             resources:
               requests:
                 cpu: 5m
