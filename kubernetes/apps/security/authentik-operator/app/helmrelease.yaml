@@ -40,7 +40,7 @@ spec:
     image:
       # The chart default (ghcr.io/JeffResc/authentik-k8s-operator) is not published.
       repository: ghcr.io/jeffresc/authentik-operator
-      tag: 0.2.10@sha256:2b87522886ad50406d9213d772703ee5b28f02ad4a702fb3495eb8bb868208ce
+      tag: 0.2.11@sha256:eb0d45a0f9ee9f809c5f13f5470606ca263fcbf0fc090425fccb87275787b291
     metrics:
       serviceMonitor:
         enabled: true
