@@ -4,6 +4,9 @@ customization:
     - i915.enable_guc=3 # Meteor Lake CPU & Intel iGPU
     - intel_iommu=on # PCI Passthrough
     - iommu=pt # PCI Passthrough
+    - nvme_core.default_ps_max_latency_us=0 # Samsung SSD 980: no NVMe APST (drive dropped off the bus)
+    - pcie_aspm=off # Samsung SSD 980: no PCIe link power save
+    - pcie_port_pm=off # Samsung SSD 980: no PCIe port runtime PM (D3cold)
     - sysctl.kernel.kexec_load_disabled=1 # Meteor Lake CPU & Intel iGPU
   systemExtensions:
     officialExtensions:
