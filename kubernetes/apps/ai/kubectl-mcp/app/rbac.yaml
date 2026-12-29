@@ -108,6 +108,7 @@ rules:
       - kustomize.toolkit.fluxcd.io
       - litellm.home-operations.com
       - metrics.k8s.io
+      - miroir.home-operations.com
       - monitoring.coreos.com
       - monitoring.giantswarm.io
       - networking.k8s.io
