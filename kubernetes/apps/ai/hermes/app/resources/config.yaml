@@ -3,6 +3,8 @@
 agent:
   # Seconds an unanswered clarify question blocks the agent (upstream default: 90).
   clarify_timeout: 300
+  # Disable the "Following through" prompt block (upstream #179374).
+  tool_use_enforcement: false
 
 dashboard:
   oauth:

@@ -45,7 +45,10 @@ token and users are signed out at every ID-token expiry.
 Dashboard addresses, authentik OIDC, the gateway topology, secret redaction, the
 local terminal backend (passing `FIRECRAWL_API_URL` and `SEARXNG_URL` through to
 terminal sessions), a five-minute clarify-question timeout, and disables shared
-telemetry. It pins `web_search` to SearXNG and `web_extract` to the in-cluster
+telemetry. It sets `agent.tool_use_enforcement: false`, which removes the
+"Following through" system prompt block (upstream
+[#179374](https://github.com/NousResearch/hermes-agent/issues/179374)). Use the
+boolean, not a model list. It pins `web_search` to SearXNG and `web_extract` to the in-cluster
 Firecrawl API. Managed values take precedence over each profile's settings.
 
 Profile configuration, `.env`, and `SOUL.md` live on the PVC. The deployment
