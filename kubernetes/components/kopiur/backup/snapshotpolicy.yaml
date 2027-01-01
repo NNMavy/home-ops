@@ -28,7 +28,8 @@ spec:
   verification:
     deep:
       schedule:
-        cron: H 5 1 * *
+        # H in day-of-month spreads the deep verify of each app over days 1-28.
+        cron: H 5 H * *
     quick:
       schedule:
         cron: H 3 * * *
