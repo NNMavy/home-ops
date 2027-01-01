@@ -1,0 +1,38 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# Keep data that tools can make again out of the hermes backup.
+# This is a component and not spec.patches on the Flux Kustomization,
+# because the patch in kubernetes/flux/cluster/ks.yaml replaces spec.patches.
+# It must come after the kopiur backup component, which creates the SnapshotPolicy.
+# The target has no name: kustomize runs before Flux replaces ${APP} in the SnapshotPolicy name.
+# An explicit ignoreRules list replaces the kopiur default. Of the default rules,
+# only /lost+found applies to this ext4 volume. Worktree source and .git data stay in the backup.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      group: kopiur.home-operations.com
+      kind: SnapshotPolicy
+    patch: |-
+      - op: add
+        path: /spec/files
+        value:
+          ignoreCacheDirs: true
+          ignoreRules:
+            - /lost+found
+            - /.cache/
+            - /cache/uv/
+            - /.local/share/mise/downloads/
+            - /.local/share/mise/installs/
+            - /profiles/*/home/.cache/
+            - /profiles/*/toolchains/
+            - /profiles/*/workspace/**/build/
+            - /profiles/*/workspace/**/target/
+            - /kanban/workspaces/**/build/
+            - /kanban/workspaces/*/.uv-cache/
+            - .esphome/
+            - .pio/
+            - node_modules/
+            - __pycache__/
+            - .pytest_cache/
+            - .venv/
